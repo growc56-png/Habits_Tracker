@@ -10,33 +10,25 @@ using namespace std;
 int main()
 {
 
-    int t; cin >> t;
     vector<int> nums;
+    int n,m,a,b;
+    int n2=n;
+    int cd=0;
+    cin >> n >> m >> a >> b;
 
-    for(int i=0;i<t;i++)
+    nums.push_back(n*a);
+
+    bool tr=true;
+    int summ=0;
+
+    while(n>=m)
     {
-        int num; cin >> num;
-        nums.push_back(num);
+        summ+=b;
+        n-=m;
+
     }
-
-    int cnt=0;
-
-    for(int i=0;i<t-1;i++)
-    {
-        if(nums[i]==-1 && nums[i+1]==cnt)
-        {
-            cnt++;
-            if(nums[i+1]==cnt)
-            {
-                cnt=0;
-            }
-        }
-        if(nums[i]==1)
-        {
-
-        }
-    }
-    cout << cnt;
+    summ+=n*a;
+    cout << summ;
 
 
 
