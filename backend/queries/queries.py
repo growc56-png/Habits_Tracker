@@ -1,140 +1,158 @@
-from datetime import datetime
+from datetime import date, datetime
+
 from babel.dates import format_date
-
-
-
-
-
 from fastapi import HTTPException
-
-from backend.models.models import UserModel,HabitModel,HabitDone,TimeDoneModel
-from backend.core.database import engine
-from backend.core.Auth import security,config
-from fastapi import Response
-
-
+from passlib.context import CryptContext
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sqlalchemy import select
+from backend.models.models import UserModel, HabitModel, HabitDone, TimeDoneModel
+from backend.core.Auth import security, config
+from fastapi import Response
 
-from sqlalchemy import text
-
-
-from passlib.context import CryptContext
-
-pwd=CryptContext(schemes=['pbkdf2_sha256'],deprecated="auto")
+pwd = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
 
-#Registration
-async def registration(username:str,password:str,db:AsyncSession):
-    #making statement
-    res=await db.execute(select(UserModel).where(UserModel.username==username))
-    #take results
-    exist_or_not=res.scalars().first()
-    #if there is a user who has a same name, therefore there will be error, else user will be registered
-    if exist_or_not!=None:
-        return {"Пользователь с таким именем уже существует."}
-    else:
-        hash_pass=pwd.hash(password)
-        user=UserModel(username=username,password=hash_pass)
+async def registration(username: str, password: str, db: AsyncSession):
+    result = await db.execute(
+        select(UserModel).where(UserModel.username == username)
+    )
+    existing_user = result.scalars().first()
+    if existing_user is not None:
+        return {"message": "Пользователь с таким именем уже существует"}
 
-        db.add(user)
-        await db.commit()
-        return {"Пользователь успешно создан"}
-
-#Login 
-async def login(username:str,password:str,db:AsyncSession,response:Response):
-
-    res=await db.execute(select(UserModel).where(UserModel.username==username))
-    if_good=res.scalars().first()
-
-    if if_good!=None:
-        passwrd=if_good.password
-        if not pwd.verify(password,passwrd):
-            raise HTTPException(status_code=401,detail='Incorrent login or password')
-        else:
-            token=security.create_access_token(uid=username)
-            response.set_cookie(config.JWT_ACCESS_COOKIE_NAME,token)
-            return {"Успешный вход"}
-
-now=datetime.now()
-
-day=format_date(now,format='EEEE', locale='ru')
-time_str=now.strftime(' %H:%M')
-
-res_time=day+time_str
+    user = UserModel(username=username, password=pwd.hash(password))
+    db.add(user)
+    await db.commit()
+    return {"message": "Пользователь успешно создан"}
 
 
-#Add Habit
-async def AddHabit(user_id:int,name:str,desc:str, category:str, icon:str ,db:AsyncSession):
+async def login(
+    username: str,
+    password: str,
+    db: AsyncSession,
+    response: Response,
+):
+    result = await db.execute(
+        select(UserModel).where(UserModel.username == username)
+    )
+    user = result.scalars().first()
 
-    habit=HabitModel(user_id=user_id,name=name,description=desc,category=category,icon=icon,created_at=res_time)
+    if user is None or not pwd.verify(password, user.password):
+        raise HTTPException(status_code=401, detail="Неверный логин или пароль")
+
+    token = security.create_access_token(uid=username)
+    response.set_cookie(config.JWT_ACCESS_COOKIE_NAME, token, httponly=True)
+    return {"message": "Успешный вход"}
+
+
+async def AddHabit(
+    user_id: int,
+    name: str,
+    desc: str,
+    category: str,
+    icon: str,
+    db: AsyncSession,
+):
+    now = datetime.now()
+    created_at = format_date(now, format="EEEE", locale="ru") + now.strftime(" %H:%M")
+    habit = HabitModel(
+        user_id=user_id,
+        name=name,
+        description=desc,
+        category=category,
+        icon=icon,
+        created_at=created_at,
+    )
     db.add(habit)
     await db.commit()
+    await db.refresh(habit)
+    return {"id": habit.id, "message": "Привычка успешно добавлена"}
 
-    return {"Привычка успешно добавлена"}
 
-
-async def DeleteHabit(user_id:int, habit_id:int,db:AsyncSession):
-    habit=await db.execute(select(HabitModel).where(HabitModel.id==habit_id,HabitModel.user_id==user_id))
-
-    res=habit.scalars().first()
-
-    if res is None:
+async def DeleteHabit(user_id: int, habit_id: int, db: AsyncSession):
+    result = await db.execute(
+        select(HabitModel).where(
+            HabitModel.id == habit_id,
+            HabitModel.user_id == user_id,
+        )
+    )
+    habit = result.scalars().first()
+    if habit is None:
         return False
 
-    await db.delete(res)
+    # Сначала удаляем отметки выполнения, затем саму привычку.
+    done_result = await db.execute(
+        select(HabitDone).where(HabitDone.habit_id == habit_id)
+    )
+    for completion in done_result.scalars().all():
+        await db.delete(completion)
+
+    await db.delete(habit)
     await db.commit()
+    return True
 
 
-async def ChangeHabit(user_id:int,habit_id:int,name:str,description:str,category:str,icon:str,db:AsyncSession):
-    res=await db.execute(select(HabitModel).where(HabitModel.id==habit_id,HabitModel.user_id==user_id))
-    result=res.scalars().first()
+async def ChangeHabit(
+    user_id: int,
+    habit_id: int,
+    name: str,
+    description: str,
+    category: str,
+    icon: str,
+    db: AsyncSession,
+):
+    result = await db.execute(
+        select(HabitModel).where(
+            HabitModel.id == habit_id,
+            HabitModel.user_id == user_id,
+        )
+    )
+    habit = result.scalars().first()
+    if habit is None:
+        raise HTTPException(status_code=404, detail="Привычка не найдена")
 
-    if result is None:
-        raise HTTPException(status_code=401,detail='Привычка не найдена')
-
-    result.name=name
-    result.description=description
-    result.category=category
-    result.icon=icon
-
+    habit.name = name
+    habit.description = description
+    habit.category = category
+    habit.icon = icon
     await db.commit()
-    return {"Привычка успешно изменена"}
+    return {"message": "Привычка успешно изменена"}
 
 
-async def CompleteHabit(user_id:int,habit_id:int,db:AsyncSession):
-    now=datetime.now()
-    now_date=now.strftime(' %d.%m.%Y')
-    res= await db.execute(select(HabitDone).where(HabitDone.user_id==user_id,HabitDone.habit_id==habit_id,HabitDone.completed_on==now_date))
-    result =res.scalars().first()
+async def CompleteHabit(user_id: int, habit_id: int, db: AsyncSession) -> bool:
+    # Не разрешаем отмечать чужую или несуществующую привычку.
+    habit_result = await db.execute(
+        select(HabitModel).where(
+            HabitModel.id == habit_id,
+            HabitModel.user_id == user_id,
+        )
+    )
+    habit = habit_result.scalars().first()
+    if habit is None:
+        raise HTTPException(status_code=404, detail="Привычка не найдена")
 
-    
-    # If there is a habit, we should delete it, and make new but we should make inverse complete(if there was true we need to make false)
-    if result is not None:
-        await db.delete(result)
+    today = date.today().isoformat()
+    result = await db.execute(
+        select(HabitDone).where(
+            HabitDone.user_id == user_id,
+            HabitDone.habit_id == habit_id,
+            HabitDone.completed_on == today,
+        )
+    )
+    completion = result.scalars().first()
+
+    if completion is not None:
+        await db.delete(completion)
         await db.commit()
-        return True
+        return False
 
-
-    habit=HabitDone(habit_id=habit_id,user_id=user_id,completed_on=now_date)
-
-    db.add(habit)
+    db.add(
+        HabitDone(
+            habit_id=habit_id,
+            user_id=user_id,
+            completed_on=today,
+        )
+    )
     await db.commit()
-    return {"Успешно"}
-
-    
-
-
-
-
-
-    
-    
-
-
-
-
-            
-
-
+    return True
