@@ -1,5 +1,5 @@
 # APIRouter — группирует эндпоинты, Depends — подставляет зависимости в функцию
-from datetime import date
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 # AuthJWT — работа с JWT-токенами: проверка и
@@ -98,7 +98,7 @@ async def get_habits(db: AsyncSession = Depends(get_db), credentials=Depends(sec
     habits_all = habits_users.scalars().all()
 
     # Получаем ID привычек, отмеченных выполненными сегодня.
-    today = date.today().isoformat()
+    today = datetime.now().strftime(' %d.%m.%Y')
     completed_res = await db.execute(
         select(HabitDone.habit_id).where(
             HabitDone.user_id == user.id,
