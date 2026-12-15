@@ -1,10 +1,12 @@
 # APIRouter — группирует эндпоинты, Depends — подставляет зависимости в функцию
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
-# AuthJWT — работа с JWT-токенами: проверка и 
+# AuthJWT — работа с JWT-токенами: проверка и
 from backend.core.Auth import security
 
 # Base — база моделей для создания таблиц, UserModel — таблица пользователей
-from backend.models.models import Base, UserModel,HabitModel,HabitDone
+from backend.models.models import Base, UserModel, HabitModel, HabitDone
 # движок БД и зависимость get_db (выдаёт сессию БД)
 from backend.core.database import async_session, engine, get_db
 # Pydantic-схемы: валидируют данные из запроса (username, password, name и т.д.)
@@ -12,7 +14,7 @@ from backend.schemas.schemas import UserSchema, HabitSchema
 # Response нужен, чтобы login мог положить токен в куки
 from fastapi import Response
 # наши функции работы с БД
-from backend.queries.queries import registration, login, AddHabit,DeleteHabit,ChangeHabit,CompleteHabit
+from backend.queries.queries import registration, login, AddHabit, DeleteHabit, ChangeHabit, CompleteHabit
 
 # тип сессии SQLAlchemy — просто подсказка типов
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,9 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from pydantic import BaseModel
-
-
-
 
 
 router = APIRouter()
@@ -83,63 +82,77 @@ async def add_habit(
     return habit
 
 
-
 @router.get('/habits')
-async def get_habits(db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
+async def get_habits(db: AsyncSession = Depends(get_db), credentials=Depends(security.access_token_required)):
+    username = credentials.sub
 
-    res = await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
+    res = await db.execute(select(UserModel).where(UserModel.username == username))
+    user = res.scalars().first()
     if user is None:
         raise HTTPException(status_code=401, detail="Пользователь не найден")
 
+    # Получаем все привычки текущего пользователя.
+    habits_users = await db.execute(
+        select(HabitModel).where(HabitModel.user_id == user.id)
+    )
+    habits_all = habits_users.scalars().all()
 
-    results=[]
+    # Получаем ID привычек, отмеченных выполненными сегодня.
+    today = date.today().isoformat()
+    completed_res = await db.execute(
+        select(HabitDone.habit_id).where(
+            HabitDone.user_id == user.id,
+            HabitDone.completed_on == today,
+        )
+    )
+    completed_ids = set(completed_res.scalars().all())
 
-
-
-    habits_users=await db.execute(select(HabitModel).where(HabitModel.user_id==user.id))
-
-    habits_all=habits_users.scalars().all()
-
+    results = []
     for habit in habits_all:
+        results.append({
+            "id": habit.id,
+            "name": habit.name,
+            "description": habit.description,
+            "category": habit.category,
+            "icon": habit.icon,
+            "created_at": habit.created_at,
+            "completed_today": habit.id in completed_ids,
+        })
 
-        if habit.
-
-
+    return results
 
 
 @router.delete('/habits/{habit_id}')
-async def delete_habit(habit_id:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
+async def delete_habit(habit_id: int, db: AsyncSession = Depends(get_db), credentials=Depends(security.access_token_required)):
+    username = credentials.sub
 
-    res=await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
+    res = await db.execute(select(UserModel).where(UserModel.username == username))
+    user = res.scalars().first()
 
     if user is None:
-        raise HTTPException(status_code=401,detail='Пользователь не найден')
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
 
-    del_habit=await DeleteHabit(user_id=user.id,habit_id=habit_id,db=db)
+    del_habit = await DeleteHabit(user_id=user.id, habit_id=habit_id, db=db)
 
 
     return {"Привычка удалена"}
 
 
 @router.patch("/habits/{habit_id}")
-async def Change_Habit(hab:HabitSchema,habit_id:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
+async def Change_Habit(hab: HabitSchema, habit_id: int, db: AsyncSession = Depends(get_db), credentials=Depends(security.access_token_required)):
+    username = credentials.sub
 
-    res=await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
+    res = await db.execute(select(UserModel).where(UserModel.username == username))
+    user = res.scalars().first()
 
     if user is None:
-        raise HTTPException(status_code=401,detail='Пользователь не найден')
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
 
-    user_id=user.id
+    user_id = user.id
 
 
 
-    habit=await ChangeHabit(user_id=user_id,habit_id=habit_id,name=hab.name,description=hab.description,category=hab.category,icon=hab.icon,db=db)
+    habit = await ChangeHabit(user_id=user_id, habit_id=habit_id, name=hab.name, description=hab.description, category=hab.category, icon=hab.icon, db=db)
 
     await db.commit()
 
@@ -147,17 +160,16 @@ async def Change_Habit(hab:HabitSchema,habit_id:int,db:AsyncSession=Depends(get_
 
 
 @router.post('/habits/{habit_id}/toggle')
-async def Complete_Habit(habit_id:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
+async def Complete_Habit(habit_id: int, db: AsyncSession = Depends(get_db), credentials=Depends(security.access_token_required)):
+    username = credentials.sub
 
-    res= await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
+    res = await db.execute(select(UserModel).where(UserModel.username == username))
+    user = res.scalars().first()
 
     if user is None:
-        raise HTTPException(status_code=401,detail='Пользователь не найден')
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
 
-    user_id=user.id
+    user_id = user.id
 
-    habit=await CompleteHabit(user_id=user_id,habit_id=habit_id,db=db)
+    habit = await CompleteHabit(user_id=user_id, habit_id=habit_id, db=db)
     return habit
-
