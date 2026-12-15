@@ -1,18 +1,21 @@
-def to3(n):
-    s = ''
-    while n:
-        s = str(n % 3) + s
-        n //= 3
-    return s or '0'
-for N in range(1, 1000):
-    r = to3(N)
-    if N % 3 == 0:
-        r += r[-2:]
-    else:
-        r += to3((N % 3) * 5)
-    R = int(r, 3)
-    if R >= 228:
-        print(N)
-        break
+from turtle import *
 
-print(to3(11))
+tracer(0)
+rt(90)
+k=15
+
+rt(30)
+for _ in range(3):
+    rt(150)
+    fd(6*k)
+    rt(30)
+    fd(12*k)
+
+penup()
+
+for x in range(-50,50):
+    for y in range(-50,50):
+        goto(x*k,y*k)
+        dot(3,'red')
+
+done()
