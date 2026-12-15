@@ -1,7 +1,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.Auth import security
@@ -87,22 +87,22 @@ async def get_habits(
     user = await get_current_user(credentials, db)
     today = date.today().isoformat()
 
-    habits_result = await db.execute(
-        select(HabitModel)
+    result = await db.execute(
+        select(HabitModel, HabitDone.id)
+        .outerjoin(
+            HabitDone,
+            and_(
+                HabitDone.habit_id == HabitModel.id,
+                HabitDone.user_id == user.id,
+                HabitDone.completed_on == today,
+            ),
+        )
         .where(HabitModel.user_id == user.id)
         .order_by(HabitModel.id)
     )
-    habits = habits_result.scalars().all()
 
-    completed_result = await db.execute(
-        select(HabitDone.habit_id).where(
-            HabitDone.user_id == user.id,
-            HabitDone.completed_on == today,
-        )
-    )
-    completed_ids = set(completed_result.scalars().all())
+    rows = result.all()
 
-    # Такой формат уже ожидает frontend/script.js (normalizeHabit).
     return [
         {
             "id": habit.id,
@@ -111,9 +111,9 @@ async def get_habits(
             "category": habit.category,
             "icon": habit.icon,
             "created_at": habit.created_at,
-            "completed_today": habit.id in completed_ids,
+            "completed_today": completion_id is not None,
         }
-        for habit in habits
+        for habit, completion_id in rows
     ]
 
 
