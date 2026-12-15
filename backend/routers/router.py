@@ -1,78 +1,75 @@
-# APIRouter — группирует эндпоинты, Depends — подставляет зависимости в функцию
-from fastapi import APIRouter, Depends, HTTPException
-# AuthJWT — работа с JWT-токенами: проверка и 
-from backend.core.Auth import security
+from datetime import date
 
-# Base — база моделей для создания таблиц, UserModel — таблица пользователей
-from backend.models.models import Base, UserModel,HabitModel,HabitDone
-# движок БД и зависимость get_db (выдаёт сессию БД)
-from backend.core.database import async_session, engine, get_db
-# Pydantic-схемы: валидируют данные из запроса (username, password, name и т.д.)
-from backend.schemas.schemas import UserSchema, HabitSchema
-# Response нужен, чтобы login мог положить токен в куки
-from fastapi import Response
-# наши функции работы с БД
-from backend.queries.queries import registration, login, AddHabit,DeleteHabit,ChangeHabit,CompleteHabit
-
-# тип сессии SQLAlchemy — просто подсказка типов
-from sqlalchemy.ext.asyncio import AsyncSession
-# select — конструктор SQL-запроса "SELECT ... WHERE ..."
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from pydantic import BaseModel
-
-
-
-
+from backend.core.Auth import security
+from backend.core.database import Base, engine, get_db
+from backend.models.models import UserModel, HabitModel, HabitDone
+from backend.schemas.schemas import UserSchema, HabitSchema
+from backend.queries.queries import (
+    registration,
+    login,
+    AddHabit,
+    DeleteHabit,
+    ChangeHabit,
+    CompleteHabit,
+)
 
 router = APIRouter()
 
 
-# Пересоздаёт все таблицы в базе (данные стираются — только для разработки!)
 @router.post("/setup_db")
 async def setup():
-    # открываем соединение: всё внутри выполнится одной транзакцией
+    # Только для разработки: удаляет все таблицы и данные.
     async with engine.begin() as con:
-        await con.run_sync(Base.metadata.drop_all)   # удаляем старые таблицы
-        await con.run_sync(Base.metadata.create_all) # создаём их заново
+        await con.run_sync(Base.metadata.drop_all)
+        await con.run_sync(Base.metadata.create_all)
     return {"ok": True}
 
 
-# Регистрация: создаёт пользователя с хешированным паролем
-@router.post('/registration')
-async def reg(user_reg: UserSchema, response: Response, db: AsyncSession = Depends(get_db)):
-    # user_reg — уже проверенные данные запроса: user_reg.username и user_reg.password
-    user = await registration(user_reg.username, user_reg.password, db)
+@router.post("/registration")
+async def reg(
+    user_reg: UserSchema,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    return await registration(user_reg.username, user_reg.password, db)
+
+
+@router.post("/login")
+async def log(
+    user_reg: UserSchema,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    return await login(
+        user_reg.username,
+        user_reg.password,
+        db=db,
+        response=response,
+    )
+
+
+async def get_current_user(credentials, db: AsyncSession) -> UserModel:
+    result = await db.execute(
+        select(UserModel).where(UserModel.username == credentials.sub)
+    )
+    user = result.scalars().first()
+    if user is None:
+        raise HTTPException(status_code=401, detail="Пользователь не найден")
     return user
 
 
-# Вход: проверяет пароль и кладёт JWT-токен в куки браузера
-@router.post('/login')
-async def log(user_reg: UserSchema, response: Response, db: AsyncSession = Depends(get_db)):
-    # response передаём, чтобы внутри login сработал response.set_cookie(...)
-    user = await login(user_reg.username, user_reg.password, db=db, response=response)
-    return user
-
-
-# Добавление привычки — доступно только залогиненным
-@router.post('/habits')
+@router.post("/habits")
 async def add_habit(
     hb: HabitSchema,
-    # access_token_required — зависимость authx: сама проверит куку SIGMA_TOKEN
-    # и не пустит запрос дальше, если токена нет или он просрочен
     credentials=Depends(security.access_token_required),
     db: AsyncSession = Depends(get_db),
 ):
-    # credentials.subject — то, что мы положили в токен при входе (uid=username)
-    username = credentials.sub
-
-    # ищем пользователя в базе и берём его id
-    res = await db.execute(select(UserModel).where(UserModel.username == username))
-    user = res.scalars().first()
-    if user is None:
-        raise HTTPException(status_code=401, detail="Пользователь не найден")
-
-    habit = await AddHabit(
+    user = await get_current_user(credentials, db)
+    return await AddHabit(
         user_id=user.id,
         name=hb.name,
         desc=hb.description,
@@ -80,77 +77,84 @@ async def add_habit(
         icon=hb.icon,
         db=db,
     )
-    return habit
 
 
+@router.get("/habits")
+async def get_habits(
+    credentials=Depends(security.access_token_required),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await get_current_user(credentials, db)
+    today = date.today().isoformat()
 
-@router.get('/habits')
-async def get_habits(db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
+    habits_result = await db.execute(
+        select(HabitModel)
+        .where(HabitModel.user_id == user.id)
+        .order_by(HabitModel.id)
+    )
+    habits = habits_result.scalars().all()
 
-    res = await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
-    if user is None:
-        raise HTTPException(status_code=401, detail="Пользователь не найден")
+    completed_result = await db.execute(
+        select(HabitDone.habit_id).where(
+            HabitDone.user_id == user.id,
+            HabitDone.completed_on == today,
+        )
+    )
+    completed_ids = set(completed_result.scalars().all())
+
+    # Такой формат уже ожидает frontend/script.js (normalizeHabit).
+    return [
+        {
+            "id": habit.id,
+            "name": habit.name,
+            "description": habit.description,
+            "category": habit.category,
+            "icon": habit.icon,
+            "created_at": habit.created_at,
+            "completed_today": habit.id in completed_ids,
+        }
+        for habit in habits
+    ]
 
 
-
-    habits_users=await db.execute(select(HabitModel).where(HabitModel.user_id==user.id))
-
-    habits_all=habits_users.scalars().all()
-
-    return habits_all
-
-
-@router.delete('/habits/{habit_id}')
-async def delete_habit(habit_id:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
-
-    res=await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
-
-    if user is None:
-        raise HTTPException(status_code=401,detail='Пользователь не найден')
-
-    del_habit=await DeleteHabit(user_id=user.id,habit_id=habit_id,db=db)
-
-
-    return {"Привычка удалена"}
+@router.delete("/habits/{habit_id}")
+async def delete_habit(
+    habit_id: int,
+    credentials=Depends(security.access_token_required),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await get_current_user(credentials, db)
+    deleted = await DeleteHabit(user_id=user.id, habit_id=habit_id, db=db)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Привычка не найдена")
+    return {"message": "Привычка удалена"}
 
 
 @router.patch("/habits/{habit_id}")
-async def Change_Habit(hab:HabitSchema,habit_id:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
-
-    res=await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
-
-    if user is None:
-        raise HTTPException(status_code=401,detail='Пользователь не найден')
-
-    user_id=user.id
-
-
-
-    habit=await ChangeHabit(user_id=user_id,habit_id=habit_id,name=hab.name,description=hab.description,category=hab.category,icon=hab.icon,db=db)
-
-    await db.commit()
-
-    return habit
+async def change_habit(
+    hab: HabitSchema,
+    habit_id: int,
+    credentials=Depends(security.access_token_required),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await get_current_user(credentials, db)
+    return await ChangeHabit(
+        user_id=user.id,
+        habit_id=habit_id,
+        name=hab.name,
+        description=hab.description,
+        category=hab.category,
+        icon=hab.icon,
+        db=db,
+    )
 
 
-@router.post('/habits/{habit_id}/toggle')
-async def Complete_Habit(habit_id:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
-    username=credentials.sub
-
-    res= await db.execute(select(UserModel).where(UserModel.username==username))
-    user=res.scalars().first()
-
-    if user is None:
-        raise HTTPException(status_code=401,detail='Пользователь не найден')
-
-    user_id=user.id
-
-    habit=await CompleteHabit(user_id=user_id,habit_id=habit_id,db=db)
-    return habit
-
+@router.post("/habits/{habit_id}/toggle")
+async def toggle_habit(
+    habit_id: int,
+    credentials=Depends(security.access_token_required),
+    db: AsyncSession = Depends(get_db),
+):
+    user = await get_current_user(credentials, db)
+    completed = await CompleteHabit(user_id=user.id, habit_id=habit_id, db=db)
+    return {"completed_today": completed}
