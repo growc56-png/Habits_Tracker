@@ -21,7 +21,7 @@ class HabitModel(Base):
 
     id: Mapped[intnk]
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    name: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(30))
     description: Mapped[str | None] = mapped_column()
     category: Mapped[str] = mapped_column()
     icon: Mapped[str] = mapped_column()
