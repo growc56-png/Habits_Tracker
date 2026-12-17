@@ -27,3 +27,79 @@
 @media(max-width:900px){.focus-tools-grid{grid-template-columns:1fr}}
 @media(max-width:680px){.focus-section{margin-top:28px}.focus-section-heading{align-items:flex-start;flex-direction:column;gap:10px}.focus-section-heading h2{font-size:20px}.pomodoro-panel,.time-panel{padding:16px 13px}.timer-area{grid-template-columns:1fr;gap:12px;padding:14px}.timer-ring{width:min(100%,175px)}.timer-side{width:100%}.timer-side .cycle-input{max-width:none}.timer-buttons .button-primary{flex:1}.time-entry-form{grid-template-columns:1fr 1fr}.time-task-field{grid-column:1/-1}}
 @media(max-width:390px){.time-entry-form{grid-template-columns:1fr}.time-task-field,.time-save-button{grid-column:1}.time-side-fields{grid-template-columns:1fr 1fr}.time-value-card{padding:7px}.time-summary-main{align-items:flex-start;flex-direction:column}.record-main{flex-direction:column;gap:5px}.record-main span{text-align:left}}
+
+
+/* Простое оформление: читаемый текст и меньше декоративных элементов */
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+}
+
+:root {
+  --accent: #9ac477;
+  --accent-strong: #86ad63;
+  --shadow: none;
+}
+
+body[data-theme="light"] {
+  --accent: #6d984f;
+  --accent-strong: #5e8742;
+  --shadow: none;
+}
+
+.sidebar-caption,
+.sidebar-note p,
+.sidebar-version,
+.eyebrow,
+.stat-overline,
+.section-kicker,
+.focus-card-top,
+.focus-footer span,
+.timer-hint,
+.modal-kicker,
+.modal-subtitle,
+.welcome-block > div > p,
+.panel-heading > div > p,
+.focus-card > p,
+.focus-section-heading > div > p,
+.tool-heading > div > p {
+  display: none !important;
+}
+
+body, button, input, textarea, select {
+  font-size: 16px;
+}
+
+small,
+.habit-description,
+.habit-category,
+.records-empty,
+.category-placeholder,
+.timer-status,
+.record-breakdown {
+  font-size: 14px;
+}
+
+h1, h2, h3, .habit-name, .stat-value {
+  letter-spacing: normal;
+}
+
+.panel,
+.stat-card,
+.focus-card,
+.habit-row,
+.category-panel,
+.pomodoro-panel,
+.time-panel {
+  box-shadow: none !important;
+  border-radius: 10px;
+}
+
+.habit-name { font-size: 18px; }
+.habit-category { padding: 4px 8px; }
+.button, .habit-action, .filter-tab, .preset-button { font-size: 15px; }
+
+@media (max-width: 680px) {
+  body { font-size: 16px; }
+  .habit-name { font-size: 17px; }
+}
