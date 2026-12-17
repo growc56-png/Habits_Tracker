@@ -186,3 +186,48 @@ h1, h2, h3, .habit-name, .stat-value {
     font-size: 15px;
   }
 }
+
+
+/* Task-based time tracking */
+.task-create-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end;margin:4px 0 17px}
+.task-create-field{min-width:0}.task-create-field .field-label{margin-top:0}
+.task-create-form>.button{min-height:42px}
+.task-list-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 8px}
+.task-list-heading strong{font-size:14px}.task-list-heading span{color:var(--muted-2);font-size:12px;text-align:right}
+.task-list{display:grid;gap:7px;margin-bottom:17px}
+.task-manage-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}
+.task-manage-copy{display:flex;min-width:0;flex-direction:column;gap:4px}
+.task-manage-copy strong{overflow-wrap:anywhere;color:var(--text);font-size:15px}
+.task-manage-copy span{color:var(--muted);font-size:13px}
+.task-manage-actions{display:flex;flex:0 0 auto;gap:6px}
+.task-manage-actions button,.session-delete{padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--muted);font-size:12px}
+.task-manage-actions button[data-task-action="archive"],.session-delete{color:var(--red)}
+.task-manage-actions button:disabled,.session-delete:disabled{opacity:.5;cursor:not-allowed}
+.time-entry-form{grid-template-columns:minmax(0,1fr) minmax(100px,.55fr);gap:9px;margin-top:3px}
+.time-entry-form .time-task-field{min-width:0}.time-entry-form .field-label{margin-top:0}
+.time-entry-form .time-value-card{min-height:68px}
+.time-entry-form .time-save-button{grid-column:1/-1}
+.time-record{padding:13px}
+.task-record-total strong{font-variant-numeric:tabular-nums}
+.session-list{margin-top:10px}
+.session-row{align-items:center}
+.session-copy{min-width:0}
+.session-copy strong{font-size:14px}
+.session-source{display:inline-block;margin-left:6px;padding:2px 6px;border-radius:5px;background:var(--surface-3);color:var(--muted);font-size:11px}
+.session-delete{flex:0 0 auto;margin-left:auto}
+.time-panel .time-records{max-height:430px}
+@media(max-width:680px){
+  .task-create-form{grid-template-columns:minmax(0,1fr) auto}
+  .task-list-heading{align-items:flex-start;flex-direction:column;gap:3px}
+  .task-list-heading span{text-align:left}
+  .task-manage-row{align-items:flex-start}
+  .task-manage-actions{flex-direction:column}
+  .time-entry-form{grid-template-columns:minmax(0,1fr) minmax(90px,.55fr)}
+}
+@media(max-width:390px){
+  .task-manage-row{flex-direction:column}
+  .task-manage-actions{width:100%;flex-direction:row}
+  .task-manage-actions button{flex:1}
+  .time-entry-form{grid-template-columns:1fr}
+  .time-entry-form .time-save-button{grid-column:1}
+}
