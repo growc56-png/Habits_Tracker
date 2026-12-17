@@ -1,24 +1,24 @@
-# APIRouter — группирует эндпоинты, Depends — подставляет зависимости в функцию
+
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
-# AuthJWT — работа с JWT-токенами: проверка и
+
 from backend.core.Auth import security
 
-# Base — база моделей для создания таблиц, UserModel — таблица пользователей
+
 from backend.models.models import Base, UserModel, HabitModel, HabitDone
-# движок БД и зависимость get_db (выдаёт сессию БД)
+
 from backend.core.database import async_session, engine, get_db
-# Pydantic-схемы: валидируют данные из запроса (username, password, name и т.д.)
+
 from backend.schemas.schemas import UserSchema, HabitSchema
-# Response нужен, чтобы login мог положить токен в куки
+
 from fastapi import Response
-# наши функции работы с БД
+
 from backend.queries.queries import registration, login, AddHabit, DeleteHabit, ChangeHabit, CompleteHabit
 
-# тип сессии SQLAlchemy — просто подсказка типов
+
 from sqlalchemy.ext.asyncio import AsyncSession
-# select — конструктор SQL-запроса "SELECT ... WHERE ..."
+
 from sqlalchemy import select
 
 from pydantic import BaseModel
@@ -27,13 +27,13 @@ from pydantic import BaseModel
 router = APIRouter()
 
 
-# Пересоздаёт все таблицы в базе (данные стираются — только для разработки!)
+
 @router.post("/setup_db")
 async def setup():
-    # открываем соединение: всё внутри выполнится одной транзакцией
+
     async with engine.begin() as con:
-        await con.run_sync(Base.metadata.drop_all)   # удаляем старые таблицы
-        await con.run_sync(Base.metadata.create_all) # создаём их заново
+        await con.run_sync(Base.metadata.drop_all)   
+        await con.run_sync(Base.metadata.create_all) 
     return {"ok": True}
 
 
@@ -45,10 +45,10 @@ async def reg(user_reg: UserSchema, response: Response, db: AsyncSession = Depen
     return user
 
 
-# Вход: проверяет пароль и кладёт JWT-токен в куки браузера
+
 @router.post('/login')
 async def log(user_reg: UserSchema, response: Response, db: AsyncSession = Depends(get_db)):
-    # response передаём, чтобы внутри login сработал response.set_cookie(...)
+
     user = await login(user_reg.username, user_reg.password, db=db, response=response)
     return user
 
@@ -57,8 +57,7 @@ async def log(user_reg: UserSchema, response: Response, db: AsyncSession = Depen
 @router.post('/habits')
 async def add_habit(
     hb: HabitSchema,
-    # access_token_required — зависимость authx: сама проверит куку SIGMA_TOKEN
-    # и не пустит запрос дальше, если токена нет или он просрочен
+
     credentials=Depends(security.access_token_required),
     db: AsyncSession = Depends(get_db),
 ):
@@ -173,3 +172,9 @@ async def Complete_Habit(habit_id: int, db: AsyncSession = Depends(get_db), cred
 
     habit = await CompleteHabit(user_id=user_id, habit_id=habit_id, db=db)
     return habit
+
+@router.get('/me')
+async def get_me(credentials=Depends(security.access_token_required)):
+    username=credentials.sub
+
+    return username
