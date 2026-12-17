@@ -65,27 +65,33 @@
           </aside>
         </section>
         <section class="focus-section" id="focus">
-          <div class="focus-section-heading"><div><div class="section-kicker">РАБОТАЙ С УМОМ</div><h2>Фокус и учёт времени</h2><p>Настрой интервалы, запускай таймер и сохраняй время по каждой задаче.</p></div><span class="date-pill">POMODORO · TIME TRACKER</span></div>
+          <div class="focus-section-heading"><div><div class="section-kicker">РАБОТАЙ С УМОМ</div><h2>Фокус и учёт времени</h2><p>Создавай задачи, запускай Pomodoro и сохраняй каждую рабочую сессию.</p></div><span class="date-pill">POMODORO · TIME TRACKER</span></div>
           <div class="focus-tools-grid">
             <section class="panel pomodoro-panel">
-              <div class="tool-heading"><div><div class="section-kicker">POMODORO</div><h3>Таймер фокуса</h3><p>Работа чередуется с коротким отдыхом.</p></div><span class="tool-icon">◷</span></div>
-              <label class="field-label" for="pomoTaskName">Над чем работаешь?</label><input class="text-input" id="pomoTaskName" maxlength="60" placeholder="Например, Backend или ЕГЭ">
+              <div class="tool-heading"><div><div class="section-kicker">POMODORO</div><h3>Таймер фокуса</h3><p>Рабочее время автоматически добавится к выбранной задаче.</p></div><span class="tool-icon">◷</span></div>
+              <label class="field-label" for="pomoTaskId">Задача</label>
+              <select class="text-input" id="pomoTaskId" required><option value="">Сначала создай задачу</option></select>
               <div class="preset-row" role="group" aria-label="Пресеты таймера"><button class="preset-button active" type="button" data-preset="50-10">50 / 10</button><button class="preset-button" type="button" data-preset="45-15">45 / 15</button><button class="preset-button" type="button" data-preset="custom">Своё время</button></div>
               <div class="custom-time-row hidden" id="customTimeRow"><label>Работа, мин<input class="text-input" id="pomoWorkMinutes" type="number" min="1" max="240" value="50"></label><label>Отдых, мин<input class="text-input" id="pomoRestMinutes" type="number" min="1" max="120" value="10"></label></div>
               <div class="timer-area"><div class="timer-ring" id="timerRing"><div class="timer-ring-inner"><span id="timerPhase">РАБОТА</span><strong id="timerDisplay">50:00</strong><small id="timerRound">Подход 1 из 4</small></div></div><div class="timer-side"><label class="field-label" for="pomoCycles">Количество подходов</label><input class="text-input cycle-input" id="pomoCycles" type="number" min="1" max="20" value="4"><div class="timer-status" id="timerStatus">Готов к началу</div><div class="timer-buttons"><button class="button button-primary" id="timerStart" type="button"><svg class="icon"><use href="#i-play"></use></svg>Старт</button><button class="button button-secondary" id="timerPause" type="button" disabled>Пауза</button><button class="icon-button" id="timerReset" type="button" aria-label="Сбросить таймер"><svg class="icon"><use href="#i-refresh"></use></svg></button></div></div></div>
-              <div class="timer-hint">После работы прозвучит сигнал, и через 5 секунд автоматически начнётся отдых. В статистику попадают только рабочие минуты.</div>
+              <div class="timer-hint">Учитываются только рабочие минуты. После работы прозвучит сигнал, а через 5 секунд начнётся отдых.</div>
             </section>
             <section class="panel time-panel">
-              <div class="tool-heading"><div><div class="section-kicker">МОЙ ПРОГРЕСС</div><h3>Учёт времени</h3><p>Каждая рабочая сессия сохраняется отдельно, а время суммируется по задачам.</p></div><span class="tool-icon">◴</span></div>
+              <div class="tool-heading"><div><div class="section-kicker">МОЙ ПРОГРЕСС</div><h3>Учёт времени</h3><p>Время хранится в задачах и не сбрасывается в конце дня.</p></div><span class="tool-icon">◴</span></div>
+              <form id="taskCreateForm" class="task-create-form">
+                <label class="task-create-field"><span class="field-label">Новая задача</span><input class="text-input" id="newTaskName" maxlength="60" placeholder="Например, Backend" required></label>
+                <button class="button button-secondary" type="submit"><svg class="icon"><use href="#i-plus"></use></svg>Создать</button>
+              </form>
+              <div class="task-list-heading"><strong>Мои задачи</strong><span>Можно переименовать или отправить в архив</span></div>
+              <div class="task-list" id="taskList"><div class="records-empty">Здесь появятся твои задачи.</div></div>
               <form id="timeEntryForm" class="time-entry-form">
-                <div class="time-task-field"><label class="field-label" for="timeTaskName">Задача / предмет</label><input class="text-input" id="timeTaskName" maxlength="60" placeholder="Например, Backend" required></div>
-                <div class="time-side-fields">
-                  <label class="time-value-card work-card"><span>↗ Рабочее время</span><input id="workMinutes" type="number" min="1" max="1440" value="50" aria-label="Минуты работы" required><small>минут</small></label>
-                </div>
+                <div class="time-task-field"><label class="field-label" for="timeTaskId">Добавить время вручную</label><select class="text-input" id="timeTaskId" required><option value="">Выбери задачу</option></select></div>
+                <label class="time-value-card work-card"><span>Рабочее время</span><input id="workMinutes" type="number" min="1" max="1440" value="30" aria-label="Минуты работы" required><small>минут</small></label>
                 <button class="button button-primary time-save-button" type="submit"><svg class="icon"><use href="#i-plus"></use></svg>Добавить время</button>
               </form>
-              <div class="time-summary"><div class="time-summary-main"><span>Всего рабочего времени</span><strong id="trackedTotal">0 минут</strong></div></div>
-              <div class="records-heading"><strong>Время по задачам</strong><span id="recordsCount">0 задач</span></div><div class="time-records" id="timeRecords"><div class="records-empty">Здесь появится время по твоим задачам.</div></div>
+              <div class="time-summary"><div class="time-summary-main"><span>Всего записано</span><strong id="trackedTotal">0 минут</strong></div></div>
+              <div class="records-heading"><strong>История занятий</strong><span id="recordsCount">0 сессий</span></div>
+              <div class="time-records" id="timeRecords"><div class="records-empty">Здесь появится история твоих занятий.</div></div>
             </section>
           </div>
         </section>
