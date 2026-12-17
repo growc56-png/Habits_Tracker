@@ -1,12 +1,12 @@
-window.HABITS_TRACKER_BUILD = "2026-12-17.4";
+window.HABITS_TRACKER_BUILD = "2026-12-17.5";
 const API_BASE = "http://127.0.0.1:8000";
 const THEME_KEY = "theme";
 const POMO_STORAGE_KEY = "pomo";
 const $ = (selector) => document.querySelector(selector);
 const state = {
-  username: "", habits: [], filter: "all", search: "", selectedIcon: "🌱", editingId: null, timeEntries: [],
+  username: "", habits: [], filter: "all", search: "", selectedIcon: "🌱", editingId: null, tasks: [], timeEntries: [], timeSummary: [],
   pendingHabitIds: new Set(),
-  timer: { work: 50, rest: 10, cycles: 4, completed: 0, phase: "work", remaining: 3000, endAt: null, running: false, interval: null, audioContext: null },
+  timer: { work: 50, rest: 10, cycles: 4, completed: 0, phase: "work", remaining: 3000, taskId: null, endAt: null, running: false, interval: null, audioContext: null },
   toastTimer: null
 };
 async function api(path, options={}) {
@@ -32,12 +32,21 @@ function parseEntryTimestamp(value){
   const parsed=Date.parse(normalized);
   return Number.isFinite(parsed)?parsed:null;
 }
-function normalizeEntry(e,index=0){
+function normalizeTask(task){
   return {
-    id:e.id??("session-"+index),
-    name:String(e.task_name??e.name??"Без названия").trim()||"Без названия",
-    work:Math.max(0,Math.round(Number(e.minutes??e.work_minutes??0)||0)),
-    updatedAt:parseEntryTimestamp(e.created_at??e.timestamp??e.date)
+    id: task.id,
+    name: String(task.name ?? task.task_name ?? "Без названия").trim() || "Без названия",
+    archived: Boolean(task.is_archived ?? task.archived ?? false)
+  };
+}
+function normalizeEntry(entry,index=0){
+  return {
+    id: entry.id ?? ("session-" + index),
+    taskId: entry.task_id ?? entry.taskId ?? null,
+    name: String(entry.task_name ?? entry.name ?? "Без названия").trim() || "Без названия",
+    work: Math.max(0,Math.round(Number(entry.minutes ?? entry.work_minutes ?? 0) || 0)),
+    source: String(entry.source ?? "manual"),
+    updatedAt: parseEntryTimestamp(entry.created_at ?? entry.timestamp ?? entry.date)
   };
 }
 function formatTimeTotal(value){
@@ -103,7 +112,6 @@ function initDates() {
   $("#currentDate").textContent=new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"long",year:"numeric"}).format(d);
 }
 async function loadData(){
-  // Привычки загружаются отдельно: ошибка тайм-трекера не должна ломать главный экран.
   try {
     const habitsData = await api("/habits");
     const items = Array.isArray(habitsData) ? habitsData : (habitsData?.items || []);
@@ -113,20 +121,69 @@ async function loadData(){
     showToast("Не удалось загрузить привычки: " + error.message, true);
     return;
   }
+  await loadTimeData();
+}
 
-  // Ручки времени в backend могут быть ещё не готовы — это не мешает привычкам.
+async function loadTimeData(){
+  let loadError = null;
+  try {
+    const tasksData = await api("/tasks");
+    const taskItems = Array.isArray(tasksData) ? tasksData : (tasksData?.items || []);
+    state.tasks = taskItems.map(normalizeTask);
+  } catch (error) {
+    loadError = error;
+    state.tasks = [];
+  }
+
   try {
     const entriesData = await api("/time-entries");
-    const items = Array.isArray(entriesData) ? entriesData : (entriesData?.items || []);
-    state.timeEntries = items.map(normalizeEntry);
+    const entryItems = Array.isArray(entriesData) ? entriesData : (entriesData?.items || []);
+    state.timeEntries = entryItems.map(normalizeEntry);
   } catch (error) {
+    loadError = loadError || error;
     state.timeEntries = [];
-    if (!String(error.message).includes("404")) {
-      showToast("Привычки загружены. Учёт времени пока недоступен: " + error.message, true);
-    }
   }
+
+  // Summary is useful for totals, but individual entries remain the source for history.
+  try {
+    const summaryData = await api("/time-entries/summary");
+    state.timeSummary = Array.isArray(summaryData)
+      ? summaryData
+      : (summaryData?.items || summaryData?.tasks || []);
+  } catch (_) {
+    state.timeSummary = [];
+  }
+
+  renderTaskSelects();
   renderTime();
+  if (loadError && !String(loadError.message).includes("404")) {
+    showToast("Не удалось загрузить учёт времени: " + loadError.message, true);
+  }
 }
+
+function renderTaskSelects(){
+  const activeTasks = state.tasks.filter(task => !task.archived);
+  const fill = (selector, placeholder) => {
+    const element = $(selector);
+    if (!element) return;
+    const previous = element.value;
+    element.innerHTML = '<option value="">' + escapeHtml(placeholder) + '</option>' +
+      activeTasks.map(task => '<option value="' + escapeHtml(task.id) + '">' + escapeHtml(task.name) + '</option>').join("");
+    if (activeTasks.some(task => String(task.id) === String(previous))) {
+      element.value = previous;
+    } else if (activeTasks.length) {
+      element.value = String(activeTasks[0].id);
+    }
+  };
+  fill("#pomoTaskId", activeTasks.length ? "Выбери задачу" : "Сначала создай задачу");
+  fill("#timeTaskId", activeTasks.length ? "Выбери задачу" : "Сначала создай задачу");
+  if (state.timer.taskId && activeTasks.some(task => String(task.id) === String(state.timer.taskId))) {
+    $("#pomoTaskId").value = String(state.timer.taskId);
+  }
+  $("#pomoTaskId").disabled = state.timer.running ||
+    (state.timer.phase === "work" && state.timer.remaining < state.timer.work * 60);
+}
+
 function isDone(h){return h.doneDate===todayKey();}
 function visibleHabits(){
   const q=state.search.trim().toLocaleLowerCase("ru");
@@ -269,53 +326,179 @@ async function deleteHabit(id){
   try{await api("/habits/"+encodeURIComponent(id),{method:"DELETE"});await loadData();showToast("Привычка удалена.");}
   catch(error){showToast(error.message,true);}
 }
-async function addTime(name,work,silent){
-  name=String(name||"").trim()||"Без названия";work=Math.max(0,Math.round(Number(work)||0));if(work<=0)return false;
-  try{
-    await api("/time-entries",{method:"POST",body:JSON.stringify({task_name:name,minutes:work,source:"pomodoro"})});
-    const entriesData=await api("/time-entries");state.timeEntries=(Array.isArray(entriesData)?entriesData:(entriesData.items||[])).map(normalizeEntry);
-    renderTime();if(!silent)showToast("Рабочее время добавлено к задаче «"+name+"».");return true;
-  }catch(error){showToast("Не удалось сохранить время: "+error.message,true);return false;}
+async function createTask(event){
+  event.preventDefault();
+  const name = $("#newTaskName").value.trim();
+  if (!name) return;
+  try {
+    const result = await api("/tasks", {method:"POST", body:JSON.stringify({name})});
+    await loadTimeData();
+    const createdId = result?.id ?? result?.task_id ??
+      state.tasks.find(task => !task.archived && task.name.toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru"))?.id;
+    if (createdId !== undefined && createdId !== null) {
+      $("#pomoTaskId").value = String(createdId);
+      $("#timeTaskId").value = String(createdId);
+    }
+    $("#newTaskName").value = "";
+    showToast("Задача создана.");
+  } catch (error) {
+    showToast("Не удалось создать задачу: " + error.message, true);
+  }
 }
+
+async function renameTask(taskId){
+  const task = state.tasks.find(item => String(item.id) === String(taskId));
+  if (!task) return;
+  const nextName = prompt("Новое название задачи:", task.name);
+  if (nextName === null) return;
+  const name = nextName.trim();
+  if (!name) { showToast("Название не может быть пустым.", true); return; }
+  try {
+    await api("/tasks/" + encodeURIComponent(taskId), {
+      method:"PATCH",
+      body:JSON.stringify({name})
+    });
+    await loadTimeData();
+    showToast("Задача переименована.");
+  } catch (error) {
+    showToast("Не удалось переименовать задачу: " + error.message, true);
+  }
+}
+
+async function archiveTask(taskId){
+  const task = state.tasks.find(item => String(item.id) === String(taskId));
+  if (!task) return;
+  if (state.timer.taskId && String(state.timer.taskId) === String(taskId) &&
+      (state.timer.running || (state.timer.phase === "work" && state.timer.remaining < state.timer.work * 60))) {
+    showToast("Сначала заверши или сбрось текущий рабочий интервал.", true);
+    return;
+  }
+  if (!confirm("Архивировать задачу «" + task.name + "»? История занятий останется.")) return;
+  try {
+    await api("/tasks/" + encodeURIComponent(taskId), {method:"DELETE"});
+    if (String(state.timer.taskId) === String(taskId)) state.timer.taskId = null;
+    await loadTimeData();
+    showToast("Задача отправлена в архив. История сохранена.");
+  } catch (error) {
+    showToast("Не удалось архивировать задачу: " + error.message, true);
+  }
+}
+
+async function deleteTimeEntry(entryId){
+  if (!confirm("Удалить эту запись времени?")) return;
+  try {
+    await api("/time-entries/" + encodeURIComponent(entryId), {method:"DELETE"});
+    await loadTimeData();
+    showToast("Запись удалена.");
+  } catch (error) {
+    showToast("Не удалось удалить запись: " + error.message, true);
+  }
+}
+
+async function addTime(taskId,work,source,silent){
+  const minutes = Math.max(0,Math.round(Number(work)||0));
+  if (!taskId || minutes < 1 || minutes > 1440) {
+    if (!silent) showToast("Выбери задачу и укажи от 1 до 1440 минут.", true);
+    return false;
+  }
+  try {
+    await api("/time-entries", {
+      method:"POST",
+      body:JSON.stringify({task_id:Number(taskId),minutes,source})
+    });
+    await loadTimeData();
+    const task = state.tasks.find(item => String(item.id) === String(taskId));
+    if (!silent) showToast("Добавлено " + minutes + " мин. в задачу «" + (task?.name || "выбранная задача") + "».");
+    return true;
+  } catch (error) {
+    showToast("Не удалось сохранить время: " + error.message, true);
+    return false;
+  }
+}
+
+function getTaskMinutes(taskId, fallbackEntries){
+  const summary = state.timeSummary.find(item =>
+    String(item.task_id ?? item.id) === String(taskId)
+  );
+  const summaryMinutes = Number(summary?.total_minutes ?? summary?.minutes);
+  if (Number.isFinite(summaryMinutes) && summaryMinutes >= 0) return summaryMinutes;
+  return fallbackEntries.reduce((sum,entry) => sum + entry.work,0);
+}
+
 function renderTime(){
-  const grouped=new Map();
-  state.timeEntries.forEach((entry,index)=>{
-    const name=String(entry.name||"Без названия").trim()||"Без названия";
-    const key=name.toLocaleLowerCase("ru");
-    if(!grouped.has(key))grouped.set(key,{name,work:0,sessions:[]});
-    const task=grouped.get(key);
-    task.work+=entry.work;
-    task.sessions.push({...entry,_order:index});
+  const taskById = new Map(state.tasks.map(task => [String(task.id),task]));
+  const grouped = new Map();
+  state.timeEntries.forEach((entry,index) => {
+    const key = entry.taskId !== null && entry.taskId !== undefined
+      ? "id:" + String(entry.taskId)
+      : "name:" + String(entry.name || "Без названия").toLocaleLowerCase("ru");
+    if (!grouped.has(key)) {
+      const knownTask = entry.taskId !== null ? taskById.get(String(entry.taskId)) : null;
+      grouped.set(key,{
+        id:entry.taskId,
+        name:knownTask?.name || entry.name || ("Задача " + entry.taskId),
+        sessions:[]
+      });
+    }
+    grouped.get(key).sessions.push({...entry,_order:index});
   });
 
-  const rows=Array.from(grouped.values()).sort((a,b)=>b.work-a.work||a.name.localeCompare(b.name,"ru"));
-  const totalWork=rows.reduce((sum,task)=>sum+task.work,0);
-  const totalSessions=state.timeEntries.length;
-  $("#trackedTotal").textContent=formatTimeTotal(totalWork);
-  $("#recordsCount").textContent=rows.length+" "+pluralizeTasks(rows.length)+" · "+totalSessions+" "+pluralizeSessions(totalSessions);
+  const allSessions = state.timeEntries;
+  const totalFromEntries = allSessions.reduce((sum,entry) => sum + entry.work,0);
+  const totalFromSummary = state.timeSummary.reduce((sum,item) =>
+    sum + Math.max(0,Number(item.total_minutes ?? item.minutes ?? 0) || 0),0);
+  const totalMinutes = state.timeSummary.length ? totalFromSummary : totalFromEntries;
+  const groups = Array.from(grouped.values()).sort((a,b) => a.name.localeCompare(b.name,"ru"));
 
-  if(!rows.length){
-    $("#timeRecords").innerHTML='<div class="records-empty">Здесь появятся задачи и отдельные рабочие сессии. Например: Backend — 50 min, затем ещё 30 min.</div>';
+  $("#trackedTotal").textContent = formatTimeTotal(totalMinutes);
+  $("#recordsCount").textContent = allSessions.length + " " + pluralizeSessions(allSessions.length);
+
+  const activeTasks = state.tasks.filter(task => !task.archived);
+  if (!activeTasks.length) {
+    $("#taskList").innerHTML = '<div class="records-empty">Создай первую задачу, например Backend, ЕГЭ или Шахматы.</div>';
+  } else {
+    $("#taskList").innerHTML = activeTasks.map(task => {
+      const related = allSessions.filter(entry => String(entry.taskId) === String(task.id));
+      const total = getTaskMinutes(task.id,related);
+      return '<div class="task-manage-row">' +
+        '<div class="task-manage-copy"><strong>' + escapeHtml(task.name) + '</strong><span>' +
+        formatTimeTotal(total) + '</span></div>' +
+        '<div class="task-manage-actions">' +
+        '<button type="button" data-task-action="rename" data-task-id="' + escapeHtml(task.id) + '">Переименовать</button>' +
+        '<button type="button" data-task-action="archive" data-task-id="' + escapeHtml(task.id) + '">В архив</button>' +
+        '</div></div>';
+    }).join("");
+  }
+
+  if (!groups.length) {
+    $("#timeRecords").innerHTML = '<div class="records-empty">После занятий здесь появятся отдельные сессии с датой, длительностью и источником записи.</div>';
     return;
   }
 
-  $("#timeRecords").innerHTML=rows.map(task=>{
-    const sessions=task.sessions.sort((a,b)=>{
-      if(a.updatedAt===null&&b.updatedAt===null)return a._order-b._order;
-      if(a.updatedAt===null)return 1;
-      if(b.updatedAt===null)return -1;
-      return a.updatedAt-b.updatedAt;
+  $("#timeRecords").innerHTML = groups.map(group => {
+    const sessions = group.sessions.sort((a,b) => {
+      if (a.updatedAt === null && b.updatedAt === null) return b._order-a._order;
+      if (a.updatedAt === null) return 1;
+      if (b.updatedAt === null) return -1;
+      return b.updatedAt-a.updatedAt;
     });
-    return '<article class="time-record">'+
-      '<div class="task-record-top">'+
-        '<div class="task-record-label"><strong>'+escapeHtml(task.name)+'</strong><span>'+sessions.length+' '+pluralizeSessions(sessions.length)+'</span></div>'+
-        '<div class="task-record-total"><strong>'+task.work+' min</strong>'+(task.work>=60?'<span>'+formatHoursBreakdown(task.work)+'</span>':"")+'</div>'+
-      '</div>'+
-      '<div class="session-list">'+sessions.map(session=>
-        '<div class="session-row">'+
-          '<div class="session-copy"><strong>'+escapeHtml(task.name)+' · '+session.work+' min</strong><span>'+escapeHtml(formatSessionDate(session.updatedAt))+'</span></div>'+
+    const total = sessions.reduce((sum,session) => sum + session.work,0);
+    return '<article class="time-record">' +
+      '<div class="task-record-top">' +
+        '<div class="task-record-label"><strong>' + escapeHtml(group.name) + '</strong><span>' +
+          sessions.length + ' ' + pluralizeSessions(sessions.length) + '</span></div>' +
+        '<div class="task-record-total"><strong>' + total + ' min</strong>' +
+          (total >= 60 ? '<span>' + formatHoursBreakdown(total) + '</span>' : '') + '</div>' +
+      '</div>' +
+      '<div class="session-list">' + sessions.map(session =>
+        '<div class="session-row">' +
+          '<div class="session-copy"><strong>' + session.work + ' мин' +
+            '<span class="session-source">' + (session.source === "pomodoro" ? "Pomodoro" : "Вручную") + '</span></strong>' +
+            '<span>' + escapeHtml(formatSessionDate(session.updatedAt)) + '</span></div>' +
+          (String(session.id).startsWith("session-") ? '' :
+            '<button class="session-delete" type="button" data-entry-id="' + escapeHtml(session.id) + '">Удалить</button>') +
         '</div>'
-      ).join("")+'</div>'+
+      ).join("") + '</div>' +
     '</article>';
   }).join("");
 }
@@ -327,6 +510,7 @@ function updateTimer(){
   $("#timerRound").textContent=state.timer.phase==="done"?"Все подходы завершены":state.timer.phase==="transition"?"Отдых начнётся через 5 секунд":state.timer.phase==="rest"?"Отдых после подхода "+state.timer.completed+" из "+state.timer.cycles:"Подход "+Math.min(state.timer.completed+1,state.timer.cycles)+" из "+state.timer.cycles;
   $("#timerRing").classList.toggle("is-rest",state.timer.phase==="rest"||state.timer.phase==="transition");$("#timerRing").classList.toggle("is-done",state.timer.phase==="done");
   $("#timerStart").disabled=state.timer.running||state.timer.phase==="done";$("#timerPause").disabled=!state.timer.running;
+  $("#pomoTaskId").disabled=state.timer.running || (state.timer.phase==="work" && state.timer.remaining<state.timer.work*60);
 }
 function stopTimerClock(){
   state.timer.running=false;clearInterval(state.timer.interval);state.timer.interval=null;state.timer.endAt=null;
@@ -356,7 +540,7 @@ function playTimerSignal(){
   }catch(_){}
 }
 function resetTimer(notify){
-  stopTimerClock();state.timer.completed=0;state.timer.phase="work";state.timer.remaining=state.timer.work*60;
+  stopTimerClock();state.timer.completed=0;state.timer.phase="work";state.timer.remaining=state.timer.work*60;state.timer.taskId=null;
   $("#timerStatus").textContent="Готов к началу";updateTimer();if(notify)showToast("Таймер сброшен.");
 }
 function setPreset(value){
@@ -373,9 +557,19 @@ function setPreset(value){
 }
 function phaseFinished(){
   stopTimerClock();
-  const task=$("#pomoTaskName").value.trim()||"Фокус";
   if(state.timer.phase==="work"){
-    addTime(task,state.timer.work,true);state.timer.completed++;playTimerSignal();
+    const taskId = state.timer.taskId;
+    if (!taskId) {
+      state.timer.phase="done";
+      state.timer.remaining=0;
+      $("#timerStatus").textContent="Не выбрана задача. Выбери её и сбрось таймер.";
+      showToast("Не удалось сохранить Pomodoro: не выбрана задача.",true);
+      updateTimer();
+      return;
+    }
+    void addTime(taskId,state.timer.work,"pomodoro",true);
+    state.timer.completed++;
+    playTimerSignal();
     state.timer.phase="transition";state.timer.remaining=5;
     $("#timerStatus").textContent="Работа завершена. Отдых начнётся через 5 секунд.";
     showToast("Рабочий интервал завершён.");
@@ -391,9 +585,9 @@ function phaseFinished(){
       $("#timerStatus").textContent="Отлично! Все подходы завершены.";
       showToast("Все подходы завершены. Рабочее время сохранено.");
     }else{
-      state.timer.phase="work";state.timer.remaining=state.timer.work*60;
-      $("#timerStatus").textContent="Отдых закончен. Нажми «Старт» для следующего подхода.";
-      showToast("Отдых завершён. Готов к следующему подходу?");
+      state.timer.phase="work";state.timer.remaining=state.timer.work*60;state.timer.taskId=null;
+      $("#timerStatus").textContent="Отдых закончен. Выбери задачу для следующего подхода и нажми «Старт».";
+      showToast("Отдых завершён.");
     }
   }
   updateTimer();
@@ -409,6 +603,18 @@ function startTimer(){
   state.timer.work=Math.max(1,Math.min(240,Number($("#pomoWorkMinutes").value)||state.timer.work));
   state.timer.rest=Math.max(1,Math.min(120,Number($("#pomoRestMinutes").value)||state.timer.rest));
   if(state.timer.phase==="done")resetTimer(false);
+  if(state.timer.phase==="work" && !state.timer.taskId){
+    const selectedTaskId = $("#pomoTaskId").value;
+    if(!selectedTaskId){
+      showToast("Сначала создай задачу и выбери её для Pomodoro.",true);
+      return;
+    }
+    state.timer.taskId = selectedTaskId;
+  }
+  if(state.timer.phase==="work" && state.timer.remaining===state.timer.work*60){
+    const selectedTaskId = $("#pomoTaskId").value;
+    if(selectedTaskId) state.timer.taskId = selectedTaskId;
+  }
   persistTimer();prepareTimerAudio();runTimerClock();
   const phaseName=state.timer.phase==="rest"?"отдых":state.timer.phase==="transition"?"переход к отдыху":"работа";
   $("#timerStatus").textContent="Идёт "+phaseName+".";updateTimer();
@@ -461,10 +667,29 @@ function initEvents(){
       if (habit) openHabitModal(habit);
     }
   }, true);
-  $("#timeEntryForm").addEventListener("submit",async e=>{
-    e.preventDefault();const name=$("#timeTaskName").value.trim(),work=Number($("#workMinutes").value);
-    if(!name||!Number.isFinite(work)||work<1||work>1440){showToast("Укажи задачу и рабочее время от 1 до 1440 минут.",true);return;}
-    if(await addTime(name,work,false)){ $("#timeEntryForm").reset();$("#workMinutes").value=0; }
+  $("#taskCreateForm").addEventListener("submit",createTask);
+  $("#taskList").addEventListener("click",event=>{
+    const button=event.target.closest("[data-task-action]");
+    if(!button)return;
+    const id=button.dataset.taskId;
+    if(button.dataset.taskAction==="rename")renameTask(id);
+    if(button.dataset.taskAction==="archive")archiveTask(id);
+  });
+  $("#timeRecords").addEventListener("click",event=>{
+    const button=event.target.closest("[data-entry-id]");
+    if(button)deleteTimeEntry(button.dataset.entryId);
+  });
+  $("#timeEntryForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const taskId=$("#timeTaskId").value;
+    const minutes=Number($("#workMinutes").value);
+    if(!taskId||!Number.isInteger(minutes)||minutes<1||minutes>1440){
+      showToast("Выбери задачу и укажи целое число минут от 1 до 1440.",true);
+      return;
+    }
+    if(await addTime(taskId,minutes,"manual",false)){
+      $("#workMinutes").value=30;
+    }
   });
   document.querySelectorAll("[data-preset]").forEach(b=>b.addEventListener("click",()=>setPreset(b.dataset.preset)));
   $("#pomoWorkMinutes").addEventListener("change",()=>{if(!$("#customTimeRow").classList.contains("hidden"))setPreset("custom");});
