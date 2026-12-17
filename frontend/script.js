@@ -1,5 +1,6 @@
 const API_BASE = "http://127.0.0.1:8000";
 const THEME_KEY = "theme";
+const POMO_STORAGE_KEY = "pomo";
 const $ = (selector) => document.querySelector(selector);
 const state = {
   username: "", habits: [], filter: "all", search: "", selectedIcon: "🌱", editingId: null, timeEntries: [],
@@ -12,7 +13,7 @@ async function api(path, options={}) {
   const response=await fetch(API_BASE+path,{...options,headers,credentials:"include"});
   const raw=await response.text();let data=null;
   try{data=raw?JSON.parse(raw):null;}catch(_){data={detail:raw};}
-  if(response.status===401){location.replace("auth.html");throw new Error("Сессия закончилась. Войди снова.");}
+  if(response.status===401){throw new Error("Сессия закончилась. Обнови вход в аккаунт.");}
   if(!response.ok)throw new Error(data?.detail||data?.message||("Ошибка API: "+response.status));
   return data;
 }
@@ -181,7 +182,7 @@ function renderTime(){
   if(!rows.length){$("#timeRecords").innerHTML='<div class="records-empty">Здесь появится время по твоим задачам.</div>';return;}
   $("#timeRecords").innerHTML=rows.sort((a,b)=>b.work-a.work).map(e=>'<article class="time-record"><div class="record-main"><strong>'+escapeHtml(e.name)+'</strong><span>'+fmtMinutes(e.work)+'</span></div><div class="record-breakdown"><span>Работа: '+shortMinutes(e.work)+'</span></div></article>').join("");
 }
-function persistTimer(){localStorage.setItem(storageKey("pomo"),JSON.stringify({work:state.timer.work,rest:state.timer.rest,cycles:state.timer.cycles}));}
+function persistTimer(){localStorage.setItem(POMO_STORAGE_KEY,JSON.stringify({work:state.timer.work,rest:state.timer.rest,cycles:state.timer.cycles}));}
 function updateTimer(){
   const m=Math.floor(state.timer.remaining/60),s=state.timer.remaining%60;
   $("#timerDisplay").textContent=String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
@@ -282,7 +283,7 @@ function pauseTimer(){
 }
 function loadTimerSettings(){
   try{
-    const data=JSON.parse(localStorage.getItem(storageKey("pomo"))||"null");
+    const data=JSON.parse(localStorage.getItem(POMO_STORAGE_KEY)||"null");
     if(data){
       state.timer.work=Math.max(1,Math.min(240,Number(data.work)||50));state.timer.rest=Math.max(1,Math.min(120,Number(data.rest)||10));
       state.timer.cycles=Math.max(1,Math.min(20,Number(data.cycles)||4));
@@ -303,7 +304,7 @@ function initEvents(){
   document.querySelectorAll("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter;renderHabits();}));
   $("#iconPicker").addEventListener("click",e=>{const b=e.target.closest("[data-icon]");if(b)pickIcon(b.dataset.icon);});
   $("#habitsList").addEventListener("click",e=>{
-    const b=e.target.closest("[data-action]");if(!b)return;const row=b.closest("[data-habit-id]");if(!row)return;const id=row.dataset.habitId;
+    const b=e.target.closest("[data-action]");if(!b)return;e.preventDefault();e.stopPropagation();const row=b.closest("[data-habit-id]");if(!row)return;const id=row.dataset.habitId;
     if(b.dataset.action==="toggle")toggleHabit(id);if(b.dataset.action==="delete")deleteHabit(id);
     if(b.dataset.action==="edit"){const h=state.habits.find(x=>String(x.id)===String(id));if(h)openHabitModal(h);}
   });
