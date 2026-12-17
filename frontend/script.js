@@ -1,10 +1,11 @@
-window.HABITS_TRACKER_BUILD = "2026-12-17.6";
+window.HABITS_TRACKER_BUILD = "2026-12-17.7";
 const API_BASE = "http://127.0.0.1:8000";
 const THEME_KEY = "theme";
 const POMO_STORAGE_KEY = "pomo";
 const $ = (selector) => document.querySelector(selector);
 const state = {
   username: "", habits: [], filter: "all", search: "", selectedIcon: "🌱", editingId: null, tasks: [], timeEntries: [], timeSummary: [],
+  creatingTask: false,
   pendingHabitIds: new Set(),
   timer: { work: 50, rest: 10, cycles: 4, completed: 0, phase: "work", remaining: 3000, taskId: null, endAt: null, running: false, interval: null, audioContext: null },
   toastTimer: null
@@ -327,9 +328,21 @@ async function deleteHabit(id){
   catch(error){showToast(error.message,true);}
 }
 async function createTask(event){
-  event.preventDefault();
+  event?.preventDefault();
+  if (state.creatingTask) return;
   const name = $("#newTaskName").value.trim();
-  if (!name) return;
+  if (!name) {
+    showToast("Введи название задачи.", true);
+    $("#newTaskName").focus();
+    return;
+  }
+
+  state.creatingTask = true;
+  const button = $("#createTaskButton");
+  button.disabled = true;
+  const originalText = button.textContent;
+  button.textContent = "Создаём…";
+
   try {
     const result = await api("/tasks", {method:"POST", body:JSON.stringify({name})});
     await loadTimeData();
@@ -343,6 +356,10 @@ async function createTask(event){
     showToast("Задача создана.");
   } catch (error) {
     showToast("Не удалось создать задачу: " + error.message, true);
+  } finally {
+    state.creatingTask = false;
+    button.disabled = false;
+    button.innerHTML = '<svg class="icon"><use href="#i-plus"></use></svg>Создать';
   }
 }
 
@@ -667,8 +684,13 @@ function initEvents(){
       if (habit) openHabitModal(habit);
     }
   }, true);
-  $("#taskCreateForm").addEventListener("submit",createTask);
   $("#createTaskButton").addEventListener("click",createTask);
+  $("#newTaskName").addEventListener("keydown",event=>{
+    if(event.key==="Enter"){
+      event.preventDefault();
+      createTask(event);
+    }
+  });
   $("#taskList").addEventListener("click",event=>{
     const button=event.target.closest("[data-task-action]");
     if(!button)return;
