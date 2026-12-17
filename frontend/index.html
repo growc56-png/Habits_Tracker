@@ -78,10 +78,10 @@
             </section>
             <section class="panel time-panel">
               <div class="tool-heading"><div><div class="section-kicker">МОЙ ПРОГРЕСС</div><h3>Учёт времени</h3><p>Время хранится в задачах и не сбрасывается в конце дня.</p></div><span class="tool-icon">◴</span></div>
-              <form id="taskCreateForm" class="task-create-form">
+              <div id="taskCreateForm" class="task-create-form">
                 <label class="task-create-field"><span class="field-label">Новая задача</span><input class="text-input" id="newTaskName" maxlength="60" placeholder="Например, Backend" required></label>
                 <button class="button button-secondary" id="createTaskButton" type="button"><svg class="icon"><use href="#i-plus"></use></svg>Создать</button>
-              </form>
+              </div>
               <div class="task-list-heading"><strong>Мои задачи</strong><span>Можно переименовать или отправить в архив</span></div>
               <div class="task-list" id="taskList"><div class="records-empty">Здесь появятся твои задачи.</div></div>
               <form id="timeEntryForm" class="time-entry-form">
