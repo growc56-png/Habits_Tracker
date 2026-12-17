@@ -153,6 +153,11 @@ function updateHabitAfterToggle(id){
 
   if (row && !shouldShow) {
     row.remove();
+  } else if (!row && shouldShow) {
+    const holder = document.createElement("div");
+    holder.innerHTML = renderHabit(habit);
+    const restoredRow = holder.firstElementChild;
+    if (restoredRow) list.appendChild(restoredRow);
   } else if (row) {
     row.classList.toggle("completed", done);
     const button = row.querySelector('[data-action="toggle"]');
