@@ -141,6 +141,60 @@ async function saveHabit(event){
     await loadData();closeHabitModal();showToast(isEditing?"Привычка обновлена.":"Привычка добавлена.");
   }catch(error){$("#habitFormError").textContent=error.message;}
 }
+function updateHabitAfterToggle(id){
+  const habit = state.habits.find(item => String(item.id) === String(id));
+  if (!habit) return;
+
+  const list = $("#habitsList");
+  const row = Array.from(list.querySelectorAll("[data-habit-id]"))
+    .find(item => item.dataset.habitId === String(id));
+  const shouldShow = visibleHabits().some(item => String(item.id) === String(id));
+  const done = isDone(habit);
+
+  if (row && !shouldShow) {
+    row.remove();
+  } else if (row) {
+    row.classList.toggle("completed", done);
+    const button = row.querySelector('[data-action="toggle"]');
+    if (button) {
+      button.classList.toggle("is-done", done);
+      button.disabled = state.pendingHabitIds.has(String(id));
+      button.setAttribute("aria-label", done ? "Снять отметку" : "Отметить выполненной");
+      button.title = done ? "Снять отметку за сегодня" : "Отметить выполнение за сегодня";
+      button.innerHTML = '<svg class="icon"><use href="' + (done ? "#i-refresh" : "#i-check") + '"></use></svg><span>' + (done ? "Готово" : "Отметить") + '</span>';
+    }
+  }
+
+  const total = state.habits.length;
+  const completed = state.habits.filter(isDone).length;
+  const active = total - completed;
+  const percent = total ? Math.round(completed / total * 100) : 0;
+  $("#totalHabits").textContent = total;
+  $("#doneToday").textContent = completed;
+  $("#remaining").textContent = active;
+  $("#progressValue").innerHTML = percent + '<span class="percent">%</span>';
+  $("#progressBar").style.width = percent + "%";
+  $("#navHabitCount").textContent = total;
+  $("#allCount").textContent = total;
+  $("#activeCount").textContent = active;
+  $("#doneCount").textContent = completed;
+
+  document.querySelectorAll("[data-filter]").forEach(item => {
+    const selected = item.dataset.filter === state.filter;
+    item.classList.toggle("active", selected);
+    item.setAttribute("aria-pressed", String(selected));
+  });
+
+  const visibleCount = list.querySelectorAll("[data-habit-id]").length;
+  const noHabits = total === 0;
+  $("#emptyState").classList.toggle("hidden", visibleCount > 0);
+  $("#emptyTitle").textContent = noHabits ? "Здесь пока пусто" : "Ничего не найдено";
+  $("#emptyDescription").textContent = noHabits
+    ? "Добавь первую привычку — и начни создавать свою систему."
+    : "Попробуй изменить поиск или фильтр.";
+  $("#emptyCreateButton").classList.toggle("hidden", !noHabits);
+}
+
 async function toggleHabit(id){
   const habit = state.habits.find(item => String(item.id) === String(id));
   if (!habit || state.pendingHabitIds.has(String(id))) return;
@@ -149,7 +203,7 @@ async function toggleHabit(id){
   state.pendingHabitIds.add(String(id));
   habit.doneDate = isDone(habit) ? null : todayKey();
   habit.done = habit.doneDate === todayKey();
-  renderHabits();
+  updateHabitAfterToggle(id);
 
   try {
     await api("/habits/" + encodeURIComponent(id) + "/toggle", { method: "POST" });
@@ -159,7 +213,7 @@ async function toggleHabit(id){
     showToast(error.message, true);
   } finally {
     state.pendingHabitIds.delete(String(id));
-    renderHabits();
+    updateHabitAfterToggle(id);
   }
 }
 async function deleteHabit(id){
@@ -303,8 +357,14 @@ function initEvents(){
   $("#habitSearch").addEventListener("input",e=>{state.search=e.target.value;renderHabits();});
   document.querySelectorAll("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter;renderHabits();}));
   $("#iconPicker").addEventListener("click",e=>{const b=e.target.closest("[data-icon]");if(b)pickIcon(b.dataset.icon);});
+  // Сразу отменяем действие браузера для кнопок привычек, даже если элемент находится внутри формы.
+  document.addEventListener("click", e => {
+    const target = e.target instanceof Element ? e.target : e.target.parentElement;
+    if (target && target.closest('#habitsList [data-action]')) e.preventDefault();
+  }, true);
   $("#habitsList").addEventListener("click",e=>{
-    const b=e.target.closest("[data-action]");if(!b)return;e.preventDefault();e.stopPropagation();const row=b.closest("[data-habit-id]");if(!row)return;const id=row.dataset.habitId;
+    const target = e.target instanceof Element ? e.target : e.target.parentElement;
+    const b=target?.closest("[data-action]");if(!b)return;e.preventDefault();e.stopPropagation();const row=b.closest("[data-habit-id]");if(!row)return;const id=row.dataset.habitId;
     if(b.dataset.action==="toggle")toggleHabit(id);if(b.dataset.action==="delete")deleteHabit(id);
     if(b.dataset.action==="edit"){const h=state.habits.find(x=>String(x.id)===String(id));if(h)openHabitModal(h);}
   });
