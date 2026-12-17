@@ -1,4 +1,4 @@
-window.HABITS_TRACKER_BUILD = "2026-12-17.3";
+window.HABITS_TRACKER_BUILD = "2026-12-17.4";
 const API_BASE = "http://127.0.0.1:8000";
 const THEME_KEY = "theme";
 const POMO_STORAGE_KEY = "pomo";
@@ -21,7 +21,44 @@ async function api(path, options={}) {
 function normalizeHabit(h){
   return {id:h.id,habitname:h.name??h.habitname??h.habit??"Без названия",description:h.description||"",category:h.category||"Другое",icon:h.icon||"🌱",doneDate:h.completed_today?todayKey():(h.completed_date||h.done_date||null),done:!!h.completed_today};
 }
-function normalizeEntry(e){return {id:e.id,name:e.task_name??e.name??"Без названия",work:Number(e.minutes??e.work_minutes??0),updatedAt:e.created_at?Date.parse(e.created_at):Date.now()};}
+function parseEntryTimestamp(value){
+  if(value===null||value===undefined||value==="")return null;
+  if(typeof value==="number"){
+    const timestamp=value<1000000000000?value*1000:value;
+    return Number.isFinite(timestamp)?timestamp:null;
+  }
+  const raw=String(value).trim();
+  const normalized=/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}/.test(raw)?raw.replace(" ","T"):raw;
+  const parsed=Date.parse(normalized);
+  return Number.isFinite(parsed)?parsed:null;
+}
+function normalizeEntry(e,index=0){
+  return {
+    id:e.id??("session-"+index),
+    name:String(e.task_name??e.name??"Без названия").trim()||"Без названия",
+    work:Math.max(0,Math.round(Number(e.minutes??e.work_minutes??0)||0)),
+    updatedAt:parseEntryTimestamp(e.created_at??e.timestamp??e.date)
+  };
+}
+function formatTimeTotal(value){
+  const minutes=Math.max(0,Math.round(Number(value)||0));
+  const hours=Math.floor(minutes/60),rest=minutes%60;
+  return hours?minutes+" min ("+hours+" h"+(rest?" "+rest+" min":"")+")":minutes+" min";
+}
+function formatSessionDate(timestamp){
+  if(timestamp===null||timestamp===undefined)return "Дата не указана";
+  return new Intl.DateTimeFormat("ru-RU",{
+    day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"
+  }).format(new Date(timestamp));
+}
+function pluralizeTasks(value){
+  const n=value%100, last=value%10;
+  return (last===1&&n!==11)?"задача":(last>=2&&last<=4&&(n<12||n>14))?"задачи":"задач";
+}
+function pluralizeSessions(value){
+  const n=value%100, last=value%10;
+  return (last===1&&n!==11)?"сессия":(last>=2&&last<=4&&(n<12||n>14))?"сессии":"сессий";
+}
 function todayKey() { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-"); }
 function escapeHtml(v) { return String(v == null ? "" : v).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]); }
 function showToast(message, error) {
@@ -236,11 +273,46 @@ async function addTime(name,work,silent){
   }catch(error){showToast("Не удалось сохранить время: "+error.message,true);return false;}
 }
 function renderTime(){
-  const grouped={};state.timeEntries.forEach(e=>{const key=e.name.toLocaleLowerCase("ru");if(!grouped[key])grouped[key]={name:e.name,work:0};grouped[key].work+=e.work;});
-  const rows=Object.values(grouped),work=rows.reduce((n,e)=>n+e.work,0);
-  $("#trackedTotal").textContent=fmtMinutes(work);$("#recordsCount").textContent=rows.length+(rows.length===1?" задача":" задач");
-  if(!rows.length){$("#timeRecords").innerHTML='<div class="records-empty">Здесь появится время по твоим задачам.</div>';return;}
-  $("#timeRecords").innerHTML=rows.sort((a,b)=>b.work-a.work).map(e=>'<article class="time-record"><div class="record-main"><strong>'+escapeHtml(e.name)+'</strong><span>'+fmtMinutes(e.work)+'</span></div><div class="record-breakdown"><span>Работа: '+shortMinutes(e.work)+'</span></div></article>').join("");
+  const grouped=new Map();
+  state.timeEntries.forEach((entry,index)=>{
+    const name=String(entry.name||"Без названия").trim()||"Без названия";
+    const key=name.toLocaleLowerCase("ru");
+    if(!grouped.has(key))grouped.set(key,{name,work:0,sessions:[]});
+    const task=grouped.get(key);
+    task.work+=entry.work;
+    task.sessions.push({...entry,_order:index});
+  });
+
+  const rows=Array.from(grouped.values()).sort((a,b)=>b.work-a.work||a.name.localeCompare(b.name,"ru"));
+  const totalWork=rows.reduce((sum,task)=>sum+task.work,0);
+  const totalSessions=state.timeEntries.length;
+  $("#trackedTotal").textContent=formatTimeTotal(totalWork);
+  $("#recordsCount").textContent=rows.length+" "+pluralizeTasks(rows.length)+" · "+totalSessions+" "+pluralizeSessions(totalSessions);
+
+  if(!rows.length){
+    $("#timeRecords").innerHTML='<div class="records-empty">Здесь появятся задачи и отдельные рабочие сессии. Например: Backend — 50 min, затем ещё 30 min.</div>';
+    return;
+  }
+
+  $("#timeRecords").innerHTML=rows.map(task=>{
+    const sessions=task.sessions.sort((a,b)=>{
+      if(a.updatedAt===null&&b.updatedAt===null)return a._order-b._order;
+      if(a.updatedAt===null)return 1;
+      if(b.updatedAt===null)return -1;
+      return a.updatedAt-b.updatedAt;
+    });
+    return '<article class="time-record">'+
+      '<div class="task-record-top">'+
+        '<div class="task-record-label"><strong>'+escapeHtml(task.name)+'</strong><span>'+sessions.length+' '+pluralizeSessions(sessions.length)+'</span></div>'+
+        '<div class="task-record-total"><strong>'+task.work+' min</strong><span>'+formatTimeTotal(task.work).replace(task.work+" min","").trim().replace(/^\\(|\\)$/g,"")+'</span></div>'+
+      '</div>'+
+      '<div class="session-list">'+sessions.map(session=>
+        '<div class="session-row">'+
+          '<div class="session-copy"><strong>'+escapeHtml(task.name)+' · '+session.work+' min</strong><span>'+escapeHtml(formatSessionDate(session.updatedAt))+'</span></div>'+
+        '</div>'
+      ).join("")+'</div>'+
+    '</article>';
+  }).join("");
 }
 function persistTimer(){localStorage.setItem(POMO_STORAGE_KEY,JSON.stringify({work:state.timer.work,rest:state.timer.rest,cycles:state.timer.cycles}));}
 function updateTimer(){
