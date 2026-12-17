@@ -1,3 +1,4 @@
+window.HABITS_TRACKER_BUILD = "2026-12-17.3";
 const API_BASE = "http://127.0.0.1:8000";
 const THEME_KEY = "theme";
 const POMO_STORAGE_KEY = "pomo";
@@ -362,17 +363,27 @@ function initEvents(){
   $("#habitSearch").addEventListener("input",e=>{state.search=e.target.value;renderHabits();});
   document.querySelectorAll("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter;renderHabits();}));
   $("#iconPicker").addEventListener("click",e=>{const b=e.target.closest("[data-icon]");if(b)pickIcon(b.dataset.icon);});
-  // Сразу отменяем действие браузера для кнопок привычек, даже если элемент находится внутри формы.
+  // Обрабатываем действия привычек на этапе перехвата до любых обработчиков страницы.
   document.addEventListener("click", e => {
-    const target = e.target instanceof Element ? e.target : e.target.parentElement;
-    if (target && target.closest('#habitsList [data-action]')) e.preventDefault();
+    const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+    const button = target?.closest('#habitsList [data-action]');
+    if (!button) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+
+    const row = button.closest("[data-habit-id]");
+    if (!row) return;
+    const id = row.dataset.habitId;
+
+    if (button.dataset.action === "toggle") toggleHabit(id);
+    if (button.dataset.action === "delete") deleteHabit(id);
+    if (button.dataset.action === "edit") {
+      const habit = state.habits.find(item => String(item.id) === String(id));
+      if (habit) openHabitModal(habit);
+    }
   }, true);
-  $("#habitsList").addEventListener("click",e=>{
-    const target = e.target instanceof Element ? e.target : e.target.parentElement;
-    const b=target?.closest("[data-action]");if(!b)return;e.preventDefault();e.stopPropagation();const row=b.closest("[data-habit-id]");if(!row)return;const id=row.dataset.habitId;
-    if(b.dataset.action==="toggle")toggleHabit(id);if(b.dataset.action==="delete")deleteHabit(id);
-    if(b.dataset.action==="edit"){const h=state.habits.find(x=>String(x.id)===String(id));if(h)openHabitModal(h);}
-  });
   $("#timeEntryForm").addEventListener("submit",async e=>{
     e.preventDefault();const name=$("#timeTaskName").value.trim(),work=Number($("#workMinutes").value);
     if(!name||!Number.isFinite(work)||work<1||work>1440){showToast("Укажи задачу и рабочее время от 1 до 1440 минут.",true);return;}
