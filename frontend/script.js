@@ -3,6 +3,7 @@ const THEME_KEY = "theme";
 const $ = (selector) => document.querySelector(selector);
 const state = {
   username: "", habits: [], filter: "all", search: "", selectedIcon: "🌱", editingId: null, timeEntries: [],
+  pendingHabitIds: new Set(),
   timer: { work: 50, rest: 10, cycles: 4, completed: 0, phase: "work", remaining: 3000, endAt: null, running: false, interval: null, audioContext: null },
   toastTimer: null
 };
@@ -95,7 +96,7 @@ function renderHabit(h){
   return '<article class="habit-row '+(done?"completed":"")+'" data-habit-id="'+escapeHtml(h.id)+'">'+
     '<div class="habit-emoji">'+escapeHtml(h.icon)+'</div><div class="habit-copy"><div class="habit-title-line"><span class="habit-name">'+escapeHtml(h.habitname)+'</span><span class="habit-category">'+escapeHtml(h.category)+'</span></div>'+
     (h.description?'<div class="habit-description">'+escapeHtml(h.description)+'</div>':"")+'</div><div class="habit-actions">'+
-    '<button class="habit-action toggle '+(done?"is-done":"")+'" type="button" data-action="toggle" aria-label="'+(done?"Снять отметку":"Отметить выполненной")+'" title="'+(done?"Снять отметку за сегодня":"Отметить выполнение за сегодня")+'"><svg class="icon"><use href="'+(done?"#i-refresh":"#i-check")+'"></use></svg><span>'+(done?"Готово":"Отметить")+'</span></button>'+
+    '<button class="habit-action toggle '+(done?"is-done":"")+'" type="button" data-action="toggle" '+(state.pendingHabitIds.has(String(h.id))?'disabled':'')+' aria-label="'+(done?"Снять отметку":"Отметить выполненной")+'" title="'+(done?"Снять отметку за сегодня":"Отметить выполнение за сегодня")+'"><svg class="icon"><use href="'+(done?"#i-refresh":"#i-check")+'"></use></svg><span>'+(done?"Готово":"Отметить")+'</span></button>'+
     '<button class="habit-action" type="button" data-action="edit" aria-label="Изменить привычку" title="Изменить привычку"><svg class="icon"><use href="#i-edit"></use></svg></button>'+
     '<button class="habit-action delete" type="button" data-action="delete" aria-label="Удалить привычку" title="Удалить привычку"><svg class="icon"><use href="#i-trash"></use></svg></button></div></article>';
 }
@@ -140,8 +141,25 @@ async function saveHabit(event){
   }catch(error){$("#habitFormError").textContent=error.message;}
 }
 async function toggleHabit(id){
-  try{await api("/habits/"+encodeURIComponent(id)+"/toggle",{method:"POST"});await loadData();}
-  catch(error){showToast(error.message,true);}
+  const habit = state.habits.find(item => String(item.id) === String(id));
+  if (!habit || state.pendingHabitIds.has(String(id))) return;
+
+  const previousDoneDate = habit.doneDate;
+  state.pendingHabitIds.add(String(id));
+  habit.doneDate = isDone(habit) ? null : todayKey();
+  habit.done = habit.doneDate === todayKey();
+  renderHabits();
+
+  try {
+    await api("/habits/" + encodeURIComponent(id) + "/toggle", { method: "POST" });
+  } catch (error) {
+    habit.doneDate = previousDoneDate;
+    habit.done = previousDoneDate === todayKey();
+    showToast(error.message, true);
+  } finally {
+    state.pendingHabitIds.delete(String(id));
+    renderHabits();
+  }
 }
 async function deleteHabit(id){
   const h=state.habits.find(x=>String(x.id)===String(id));if(!h||!confirm('Удалить привычку «'+h.habitname+'»?'))return;
