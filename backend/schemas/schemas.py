@@ -11,5 +11,8 @@ class HabitSchema(BaseModel):
     category: str
     icon:str
 
+class TaskSchema(BaseModel):
+    name:str
+
 
 

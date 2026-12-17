@@ -50,7 +50,18 @@ class TimeDoneModel(Base):
 
     id: Mapped[intnk]
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    task_id: Mapped[int | None]= mapped_column(ForeignKey("timetasks.id"),nullable=True)
     task_name: Mapped[str] = mapped_column()
     minutes: Mapped[int] = mapped_column()
     source: Mapped[str] = mapped_column()
     created_at: Mapped[str] = mapped_column()
+
+class TimeTasks(Base):
+    __tablename__='timetasks'
+
+    id:Mapped[intnk]
+    user_id:Mapped[int]=mapped_column(ForeignKey("users.id"))
+    name:Mapped[str]=mapped_column()
+    created_at:Mapped[str]=mapped_column()
+
+

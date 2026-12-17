@@ -10,11 +10,11 @@ from backend.models.models import Base, UserModel, HabitModel, HabitDone
 
 from backend.core.database import async_session, engine, get_db
 
-from backend.schemas.schemas import UserSchema, HabitSchema
+from backend.schemas.schemas import UserSchema, HabitSchema,TaskSchema
 
 from fastapi import Response
 
-from backend.queries.queries import registration, login, AddHabit, DeleteHabit, ChangeHabit, CompleteHabit
+from backend.queries.queries import registration, login, AddHabit, DeleteHabit, ChangeHabit, CompleteHabit, create_task
 
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -177,4 +177,20 @@ async def Complete_Habit(habit_id: int, db: AsyncSession = Depends(get_db), cred
 async def get_me(credentials=Depends(security.access_token_required)):
     username=credentials.sub
 
-    return username
+    return {"username":username}
+
+@router.post('/tasks')
+async def CreateTask(task_data:TaskSchema,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
+    username=credentials.sub
+
+    res=await db.execute(select(UserModel).where(UserModel.username==username))
+    result=res.scalars().first()
+
+    if result is None:
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
+    
+    user_id=result.id
+
+    task=await create_task(user_id=user_id,name=task_data.name,db=db)
+
+    return task

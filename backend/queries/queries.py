@@ -6,7 +6,7 @@ from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.models import UserModel, HabitModel, HabitDone, TimeDoneModel
+from backend.models.models import UserModel, HabitModel, HabitDone, TimeDoneModel,TimeTasks
 from backend.core.Auth import security, config
 from fastapi import Response
 
@@ -156,3 +156,19 @@ async def CompleteHabit(user_id: int, habit_id: int, db: AsyncSession) -> bool:
     )
     await db.commit()
     return True
+
+async def create_task(user_id:int,name:str,db:AsyncSession):
+
+    today = date.today().isoformat()
+
+    res = await db.execute(select(TimeTasks).where(TimeTasks.name==name,TimeTasks.user_id==user_id))
+    result=res.scalars().all()
+
+    if result is not None:
+        raise HTTPException(status_code=409,detail="Привычка с таким именем уже существует")
+
+
+    task=TimeTasks(user_id=user_id,name=name,created_at=today)
+    db.add(task)
+    await db.commit()
+    return {"Задача успешно добавлена"}
