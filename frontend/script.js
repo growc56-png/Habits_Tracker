@@ -1,4 +1,4 @@
-window.HABITS_TRACKER_BUILD = "2026-12-17.5";
+window.HABITS_TRACKER_BUILD = "2026-12-17.6";
 const API_BASE = "http://127.0.0.1:8000";
 const THEME_KEY = "theme";
 const POMO_STORAGE_KEY = "pomo";
@@ -668,6 +668,7 @@ function initEvents(){
     }
   }, true);
   $("#taskCreateForm").addEventListener("submit",createTask);
+  $("#createTaskButton").addEventListener("click",createTask);
   $("#taskList").addEventListener("click",event=>{
     const button=event.target.closest("[data-task-action]");
     if(!button)return;
