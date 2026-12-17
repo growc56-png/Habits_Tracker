@@ -28,7 +28,7 @@ function parseEntryTimestamp(value){
     return Number.isFinite(timestamp)?timestamp:null;
   }
   const raw=String(value).trim();
-  const normalized=/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}/.test(raw)?raw.replace(" ","T"):raw;
+  const normalized=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)?raw.replace(" ","T"):raw;
   const parsed=Date.parse(normalized);
   return Number.isFinite(parsed)?parsed:null;
 }
@@ -44,6 +44,11 @@ function formatTimeTotal(value){
   const minutes=Math.max(0,Math.round(Number(value)||0));
   const hours=Math.floor(minutes/60),rest=minutes%60;
   return hours?minutes+" min ("+hours+" h"+(rest?" "+rest+" min":"")+")":minutes+" min";
+}
+function formatHoursBreakdown(value){
+  const minutes=Math.max(0,Math.round(Number(value)||0));
+  const hours=Math.floor(minutes/60),rest=minutes%60;
+  return hours?hours+" h"+(rest?" "+rest+" min":""):"";
 }
 function formatSessionDate(timestamp){
   if(timestamp===null||timestamp===undefined)return "Дата не указана";
@@ -304,7 +309,7 @@ function renderTime(){
     return '<article class="time-record">'+
       '<div class="task-record-top">'+
         '<div class="task-record-label"><strong>'+escapeHtml(task.name)+'</strong><span>'+sessions.length+' '+pluralizeSessions(sessions.length)+'</span></div>'+
-        '<div class="task-record-total"><strong>'+task.work+' min</strong><span>'+formatTimeTotal(task.work).replace(task.work+" min","").trim().replace(/^\\(|\\)$/g,"")+'</span></div>'+
+        '<div class="task-record-total"><strong>'+task.work+' min</strong>'+(task.work>=60?'<span>'+formatHoursBreakdown(task.work)+'</span>':"")+'</div>'+
       '</div>'+
       '<div class="session-list">'+sessions.map(session=>
         '<div class="session-row">'+
