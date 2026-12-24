@@ -162,7 +162,7 @@ async def create_task(user_id:int,name:str,db:AsyncSession):
     today = date.today().isoformat()
 
     res = await db.execute(select(TimeTasks).where(TimeTasks.name==name,TimeTasks.user_id==user_id))
-    result=res.scalars().all()
+    result=res.scalar_one_or_none()
 
     if result is not None:
         raise HTTPException(status_code=409,detail="Привычка с таким именем уже существует")
@@ -172,3 +172,30 @@ async def create_task(user_id:int,name:str,db:AsyncSession):
     db.add(task)
     await db.commit()
     return {"Задача успешно добавлена"}
+
+
+#patch task:
+"""
+1)Проверить существует ли пользователь
+2)взять id пользователя
+3)найти привычку в базе данных
+4)получить название привычки,на которе надо изменить
+5)изменяем привычку
+6)сохраняем
+
+"""
+
+async def change_name_task(task_id:int,user_id:int,name:str,db:AsyncSession):
+    res= await db.execute(select(TimeTasks).where(TimeTasks.id==task_id,TimeTasks.user_id==user_id))
+    task=res.scalars().first()
+
+    if task is None:
+        raise HTTPException(status_code=401,detail="Задача не найдена")
+    task.name=name
+
+    await db.commit()
+    return {"Задача успешно изменена"}
+
+
+
+

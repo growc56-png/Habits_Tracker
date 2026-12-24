@@ -6,22 +6,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend.core.Auth import security
 
 
-from backend.models.models import Base, UserModel, HabitModel, HabitDone
-
+from backend.models.models import Base, UserModel, HabitModel, HabitDone,TimeDoneModel,TimeTasks
 from backend.core.database import async_session, engine, get_db
-
 from backend.schemas.schemas import UserSchema, HabitSchema,TaskSchema
 
 from fastapi import Response
 
-from backend.queries.queries import registration, login, AddHabit, DeleteHabit, ChangeHabit, CompleteHabit, create_task
+from backend.queries.queries import registration, login, AddHabit, DeleteHabit, ChangeHabit, CompleteHabit, create_task,change_name_task
 
 
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from sqlalchemy import select
 
-from pydantic import BaseModel
 
 
 router = APIRouter()
@@ -68,7 +64,7 @@ async def add_habit(
     res = await db.execute(select(UserModel).where(UserModel.username == username))
     user = res.scalars().first()
     if user is None:
-        raise HTTPException(status_code=401, detail="Пользователь не найден")
+        raise HTTPException(status_code=401,detail="Пользователь не найден")
 
     habit = await AddHabit(
         user_id=user.id,
@@ -88,7 +84,7 @@ async def get_habits(db: AsyncSession = Depends(get_db), credentials=Depends(sec
     res = await db.execute(select(UserModel).where(UserModel.username == username))
     user = res.scalars().first()
     if user is None:
-        raise HTTPException(status_code=401, detail="Пользователь не найден")
+        raise HTTPException(status_code=401,detail="Пользователь не найден")
 
     # Получаем все привычки текущего пользователя.
     habits_users = await db.execute(
@@ -129,7 +125,7 @@ async def delete_habit(habit_id: int, db: AsyncSession = Depends(get_db), creden
     user = res.scalars().first()
 
     if user is None:
-        raise HTTPException(status_code=401, detail='Пользователь не найден')
+        raise HTTPException(status_code=401,detail="Пользователь не найден")
 
     del_habit = await DeleteHabit(user_id=user.id, habit_id=habit_id, db=db)
 
@@ -194,3 +190,48 @@ async def CreateTask(task_data:TaskSchema,db:AsyncSession=Depends(get_db),creden
     task=await create_task(user_id=user_id,name=task_data.name,db=db)
 
     return task
+
+
+@router.get('/tasks')
+async def get_tasks(db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
+    username=credentials.sub
+
+    res=await db.execute(select(UserModel).where(UserModel.username==username))
+    user= res.scalars().first()
+
+    if user is None:
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
+
+
+    users_tasks=await db.execute(select(TimeTasks).where(TimeTasks.user_id==user.id))
+    tasks=users_tasks.scalars().all()
+
+    return {
+        "items":[   
+            {
+                'id': task.id,
+                'name':task.name,
+                'created_ad': task.created_at,
+            }
+            for task in tasks
+        ]
+    }
+
+
+@router.patch("/tasks/{task_id}")
+async def change_task_name(ts:TaskSchema,task_id:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
+    username=credentials.sub
+
+    res=await db.execute(select(UserModel).where(UserModel.username==username))
+    user=res.scalars().first()
+
+
+
+
+    if user is None:
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
+
+    task=await change_name_task(task_id=task_id,user_id=user.id,name=ts.name,db=db)
+    db.add(task)
+    await db.commit()
+    return {"Задача успешно изменена"}
