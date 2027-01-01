@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111713">
   <title>Habits Tracker</title>
-  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="productivity.css"><script src="script.js?v=20261217-7" defer></script>
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="productivity.css"><script src="script.js?v=20270101-1" defer></script>
 </head>
 <body data-theme="dark">
   <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -52,7 +52,21 @@
           <article class="stat-card"><div class="stat-card-top"><span class="stat-icon"><svg class="icon"><use href="#i-clock"></use></svg></span><span class="stat-overline">ВПЕРЕДИ</span></div><div class="stat-value" id="remaining">0</div><div class="stat-label">Осталось выполнить</div></article>
           <article class="stat-card stat-progress"><div class="stat-card-top"><span class="stat-icon"><svg class="icon"><use href="#i-spark"></use></svg></span><span class="stat-overline">ТВОЙ РЕЗУЛЬТАТ</span></div><div class="stat-value" id="progressValue">0<span class="percent">%</span></div><div class="progress-track"><span id="progressBar"></span></div></article>
         </section>
-        <section class="content-grid" id="habits">
+
+        <section class="panel annual-goals-panel" id="annualGoals">
+          <div class="panel-heading">
+            <div><div class="section-kicker">ДОЛГОСРОЧНЫЙ ФОКУС</div><h2>Цели на год</h2><p>Запиши важное и отмечай выполненное, чтобы не терять направление.</p></div>
+            <span class="date-pill" id="goalsYearLabel"></span>
+          </div>
+          <form id="yearGoalForm" class="year-goal-form">
+            <label class="goal-field"><span class="field-label">Цель</span><input class="text-input" id="yearGoalTitle" maxlength="120" placeholder="Например, сдать ЕГЭ на высокий балл" required></label>
+            <label class="goal-field"><span class="field-label">Подробности</span><input class="text-input" id="yearGoalDescription" maxlength="1000" placeholder="Что именно хочу сделать и зачем?"></label>
+            <label class="goal-year-field"><span class="field-label">Год</span><input class="text-input" id="yearGoalYear" type="number" min="2000" max="2100" required></label>
+            <button class="button button-primary" type="submit">Добавить цель</button>
+          </form>
+          <div class="year-goal-list" id="yearGoalList"><div class="records-empty">Загружаем цели…</div></div>
+        </section>
+\n        <section class="content-grid" id="habits">
           <div class="habits-panel panel">
             <div class="panel-heading"><div><div class="section-kicker">ТВОЯ СИСТЕМА</div><h2>Мои привычки</h2><p>Отмечай прогресс и двигайся к своей цели.</p></div><span class="date-pill" id="currentDate">Сегодня</span></div>
             <div class="habit-toolbar"><div class="filter-tabs" role="group" aria-label="Фильтр привычек"><button class="filter-tab active" type="button" data-filter="all">Все <span id="allCount">0</span></button><button class="filter-tab" type="button" data-filter="active">Активные <span id="activeCount">0</span></button><button class="filter-tab" type="button" data-filter="done">Готово <span id="doneCount">0</span></button></div><label class="search-box"><svg class="icon"><use href="#i-search"></use></svg><input id="habitSearch" type="search" placeholder="Найти привычку..." aria-label="Поиск привычек"></label></div>
