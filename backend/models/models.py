@@ -65,3 +65,16 @@ class TimeTasks(Base):
     created_at:Mapped[str]=mapped_column()
 
 
+
+
+
+class YearGoal(Base):
+    __tablename__ = "year_goals"
+
+    id: Mapped[intnk]
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(nullable=True)
+    year: Mapped[int] = mapped_column()
+    is_completed: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[str] = mapped_column(String(10))
