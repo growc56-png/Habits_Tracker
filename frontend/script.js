@@ -1,10 +1,10 @@
-window.HABITS_TRACKER_BUILD = "2026-12-17.7";
+window.HABITS_TRACKER_BUILD = "2027-01-01.1";
 const API_BASE = "http://127.0.0.1:8000";
 const THEME_KEY = "theme";
 const POMO_STORAGE_KEY = "pomo";
 const $ = (selector) => document.querySelector(selector);
 const state = {
-  username: "", habits: [], filter: "all", search: "", selectedIcon: "🌱", editingId: null, tasks: [], timeEntries: [], timeSummary: [],
+  username: "", habits: [], filter: "all", search: "", selectedIcon: "🌱", editingId: null, tasks: [], timeEntries: [], timeSummary: [], yearGoals: [],
   creatingTask: false,
   pendingHabitIds: new Set(),
   timer: { work: 50, rest: 10, cycles: 4, completed: 0, phase: "work", remaining: 3000, taskId: null, endAt: null, running: false, interval: null, audioContext: null },
@@ -655,6 +655,64 @@ function loadTimerSettings(){
   else{state.timer.remaining=state.timer.work*60;$("#customTimeRow").classList.remove("hidden");document.querySelectorAll("[data-preset]").forEach(b=>b.classList.toggle("active",b.dataset.preset==="custom"));}
   updateTimer();
 }
+
+async function loadYearGoals(){
+  try{
+    const data=await api("/year-goals");
+    state.yearGoals=Array.isArray(data)?data:(data?.items||[]);
+    renderYearGoals();
+  }catch(error){
+    $("#yearGoalList").innerHTML='<div class="records-empty">Не удалось загрузить цели: '+escapeHtml(error.message)+'</div>';
+  }
+}
+function renderYearGoals(){
+  const currentYear=Number($("#yearGoalYear").value)||new Date().getFullYear();
+  $("#goalsYearLabel").textContent="Цели на "+currentYear;
+  const goals=state.yearGoals.filter(goal=>Number(goal.year)===currentYear);
+  if(!goals.length){
+    $("#yearGoalList").innerHTML='<div class="records-empty">Пока нет целей на этот год. Добавь первую выше.</div>';
+    return;
+  }
+  $("#yearGoalList").innerHTML=goals.map(goal=>
+    '<article class="year-goal-row '+(goal.is_completed?'goal-completed':'')+'">'+
+      '<label class="year-goal-check"><input type="checkbox" data-goal-toggle="'+escapeHtml(goal.id)+'" '+(goal.is_completed?'checked':'')+'><span></span></label>'+
+      '<div class="year-goal-copy"><strong>'+escapeHtml(goal.title)+'</strong>'+
+      (goal.description?'<p>'+escapeHtml(goal.description)+'</p>':'')+'</div>'+
+      '<button class="goal-delete" type="button" data-goal-delete="'+escapeHtml(goal.id)+'" aria-label="Удалить цель">Удалить</button>'+
+    '</article>'
+  ).join("");
+}
+async function createYearGoal(event){
+  event.preventDefault();
+  const title=$("#yearGoalTitle").value.trim();
+  const description=$("#yearGoalDescription").value.trim();
+  const year=Number($("#yearGoalYear").value);
+  if(!title||!Number.isInteger(year)||year<2000||year>2100){
+    showToast("Проверь название цели и год.",true);return;
+  }
+  try{
+    await api("/year-goals",{method:"POST",body:JSON.stringify({title,description:description||null,year})});
+    $("#yearGoalForm").reset();
+    $("#yearGoalYear").value=String(year);
+    await loadYearGoals();
+    showToast("Цель добавлена.");
+  }catch(error){showToast(error.message,true);}
+}
+async function toggleYearGoal(id,completed){
+  try{
+    await api("/year-goals/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({is_completed:completed})});
+    await loadYearGoals();
+  }catch(error){showToast(error.message,true);await loadYearGoals();}
+}
+async function deleteYearGoal(id){
+  const goal=state.yearGoals.find(item=>String(item.id)===String(id));
+  if(!goal||!confirm('Удалить цель «'+goal.title+'»?'))return;
+  try{
+    await api("/year-goals/"+encodeURIComponent(id),{method:"DELETE"});
+    await loadYearGoals();showToast("Цель удалена.");
+  }catch(error){showToast(error.message,true);}
+}
+
 function initEvents(){
   $("#themeToggle").addEventListener("click",()=>setTheme(document.body.dataset.theme==="dark"?"light":"dark"));
   $("#openCreateButton").addEventListener("click",()=>openHabitModal(null));$("#emptyCreateButton").addEventListener("click",()=>openHabitModal(null));
