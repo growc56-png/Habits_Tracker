@@ -231,3 +231,22 @@ h1, h2, h3, .habit-name, .stat-value {
   .time-entry-form{grid-template-columns:1fr}
   .time-entry-form .time-save-button{grid-column:1}
 }
+
+
+/* Годовые цели */
+.annual-goals-panel{margin:0 0 16px;padding:21px}
+.year-goal-form{display:grid;grid-template-columns:1.1fr 1.4fr 110px auto;gap:10px;align-items:end;margin:16px 0}
+.goal-field,.goal-year-field{min-width:0}
+.goal-field .field-label,.goal-year-field .field-label{margin-top:0}
+.year-goal-form>.button{min-height:42px;white-space:nowrap}
+.year-goal-list{display:grid;gap:8px}
+.year-goal-row{display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.year-goal-check{display:grid;place-items:center;flex:0 0 22px}
+.year-goal-check input{width:18px;height:18px;accent-color:var(--accent)}
+.year-goal-copy{flex:1;min-width:0}
+.year-goal-copy strong{font-size:15px;overflow-wrap:anywhere}
+.year-goal-copy p{margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.goal-completed .year-goal-copy strong{text-decoration:line-through;color:var(--muted)}
+.goal-delete{padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--red);font-size:12px}
+@media(max-width:900px){.year-goal-form{grid-template-columns:1fr 1fr}.goal-year-field{grid-column:1}.year-goal-form>.button{grid-column:2}}
+@media(max-width:600px){.annual-goals-panel{padding:16px 13px}.year-goal-form{grid-template-columns:1fr}.goal-year-field,.year-goal-form>.button{grid-column:1}.year-goal-row{align-items:flex-start;gap:9px}.goal-delete{margin-left:auto}}
