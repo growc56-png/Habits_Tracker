@@ -28,7 +28,7 @@ router = APIRouter()
 async def setup():
 
     async with engine.begin() as con:
-        await con.run_sync(Base.metadata.drop_all)   
+        # Создаём только отсутствующие таблицы, не удаляя пользовательские данные.
         await con.run_sync(Base.metadata.create_all) 
     return {"ok": True}
 
