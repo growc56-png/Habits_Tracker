@@ -714,6 +714,18 @@ async function deleteYearGoal(id){
 }
 
 function initEvents(){
+  $("#yearGoalForm").addEventListener("submit",createYearGoal);
+  $("#yearGoalYear").value=String(new Date().getFullYear());
+  $("#yearGoalYear").addEventListener("change",renderYearGoals);
+  $("#yearGoalList").addEventListener("change",event=>{
+    const input=event.target.closest("[data-goal-toggle]");
+    if(input)toggleYearGoal(input.dataset.goalToggle,input.checked);
+  });
+  $("#yearGoalList").addEventListener("click",event=>{
+    const button=event.target.closest("[data-goal-delete]");
+    if(button)deleteYearGoal(button.dataset.goalDelete);
+  });
+
   $("#themeToggle").addEventListener("click",()=>setTheme(document.body.dataset.theme==="dark"?"light":"dark"));
   $("#openCreateButton").addEventListener("click",()=>openHabitModal(null));$("#emptyCreateButton").addEventListener("click",()=>openHabitModal(null));
   $("#closeModalButton").addEventListener("click",closeHabitModal);$("#cancelModalButton").addEventListener("click",closeHabitModal);
