@@ -252,14 +252,44 @@ async def post_yeargoal(yg:YearGoalSchema,db:AsyncSession=Depends(get_db),creden
     if user is None:
         raise HTTPException(status_code=401, detail='Пользователь не найден')
 
-    year_goal=YearGoal(user_id=user.id,title=yg.title,description=yg.description,year=yg.year,created_at=today)
+    year_goal=YearGoal(user_id=user.id,title=yg.name,description=yg.description,year=yg.year,created_at=today)
     db.add(year_goal)
     await db.commit()
     return{"Цель на год успешно добавлена"}
 
 
-    
 
+
+
+    
+@router.get("/year-goals")
+async def get_year_goals(year:int,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
+    username=credentials.sub
+
+    res=await db.execute(select(UserModel).where(UserModel.username==username))
+    user=res.scalars().first()
+
+    if user is None:
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
+
+    goals=await db.execute(select(YearGoal).where(YearGoal.user_id==user.id,YearGoal.year==year))
+    res_goals=goals.scalars().all()
+
+    return {
+        "items": [
+            {
+                "id": goal.id,
+                "title": goal.title,
+                "description": goal.description,
+                "year": goal.year,
+                "is_completed": goal.is_completed,
+                "created_at": goal.created_at
+            }
+            for goal in res_goals
+        ]
+    }
+
+                         
 
 
 
