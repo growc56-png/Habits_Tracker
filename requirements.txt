@@ -7,3 +7,6 @@ pydantic-settings
 alembic
 python-dotenv
 authx
+babel
+bcrypt
+passlib

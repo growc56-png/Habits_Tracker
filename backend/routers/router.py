@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from backend.core.Auth import security
 
 
-from backend.models.models import Base, UserModel, HabitModel, HabitDone, TimeDoneModel, TimeTasks
+from backend.models.models import Base, UserModel, HabitModel, HabitDone, TimeDoneModel, TimeTasks,YearGoal
 from backend.core.database import async_session, engine, get_db
-from backend.schemas.schemas import UserSchema, HabitSchema, TaskSchema
+from backend.schemas.schemas import UserSchema, HabitSchema, TaskSchema,YearGoalSchema
 
 from fastapi import Response
 
@@ -235,6 +235,31 @@ async def change_task_name(ts:TaskSchema,task_id:int,db:AsyncSession=Depends(get
     db.add(task)
     await db.commit()
     return {"Задача успешно изменена"}
+
+from datetime import date, datetime
+
+from babel.dates import format_date
+
+@router.post("/year-goals")
+async def post_yeargoal(yg:YearGoalSchema,db:AsyncSession=Depends(get_db),credentials=Depends(security.access_token_required)):
+    username=credentials.sub
+
+    today=date.today().isoformat()
+
+    res=await db.execute(select(UserModel).where(UserModel.username==username))
+    user=res.scalars().first()
+
+    if user is None:
+        raise HTTPException(status_code=401, detail='Пользователь не найден')
+
+    year_goal=YearGoal(user_id=user.id,title=yg.title,description=yg.description,year=yg.year,created_at=today)
+    db.add(year_goal)
+    await db.commit()
+    return{"Цель на год успешно добавлена"}
+
+
+    
+
 
 
 
