@@ -656,14 +656,17 @@ function loadTimerSettings(){
   updateTimer();
 }
 
-async function loadYearGoals(){
+function loadYearGoals(){
   try{
-    const data=await api("/year-goals");
-    state.yearGoals=Array.isArray(data)?data:(data?.items||[]);
-    renderYearGoals();
-  }catch(error){
-    $("#yearGoalList").innerHTML='<div class="records-empty">Не удалось загрузить цели: '+escapeHtml(error.message)+'</div>';
+    const saved=JSON.parse(localStorage.getItem("yearGoals")||"[]");
+    state.yearGoals=Array.isArray(saved)?saved:[];
+  }catch(_){
+    state.yearGoals=[];
   }
+  renderYearGoals();
+}
+function saveYearGoals(){
+  localStorage.setItem("yearGoals",JSON.stringify(state.yearGoals));
 }
 function renderYearGoals(){
   const currentYear=Number($("#yearGoalYear").value)||new Date().getFullYear();
@@ -682,7 +685,7 @@ function renderYearGoals(){
     '</article>'
   ).join("");
 }
-async function createYearGoal(event){
+function createYearGoal(event){
   event.preventDefault();
   const title=$("#yearGoalTitle").value.trim();
   const description=$("#yearGoalDescription").value.trim();
@@ -690,27 +693,30 @@ async function createYearGoal(event){
   if(!title||!Number.isInteger(year)||year<2000||year>2100){
     showToast("Проверь название цели и год.",true);return;
   }
-  try{
-    await api("/year-goals",{method:"POST",body:JSON.stringify({title,description:description||null,year})});
-    $("#yearGoalForm").reset();
-    $("#yearGoalYear").value=String(year);
-    await loadYearGoals();
-    showToast("Цель добавлена.");
-  }catch(error){showToast(error.message,true);}
+  state.yearGoals.push({
+    id:(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now()),
+    title,description,year,is_completed:false
+  });
+  saveYearGoals();
+  $("#yearGoalForm").reset();
+  $("#yearGoalYear").value=String(year);
+  renderYearGoals();
+  showToast("Цель добавлена.");
 }
-async function toggleYearGoal(id,completed){
-  try{
-    await api("/year-goals/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({is_completed:completed})});
-    await loadYearGoals();
-  }catch(error){showToast(error.message,true);await loadYearGoals();}
+function toggleYearGoal(id,completed){
+  const goal=state.yearGoals.find(item=>String(item.id)===String(id));
+  if(!goal)return;
+  goal.is_completed=completed;
+  saveYearGoals();
+  renderYearGoals();
 }
-async function deleteYearGoal(id){
+function deleteYearGoal(id){
   const goal=state.yearGoals.find(item=>String(item.id)===String(id));
   if(!goal||!confirm('Удалить цель «'+goal.title+'»?'))return;
-  try{
-    await api("/year-goals/"+encodeURIComponent(id),{method:"DELETE"});
-    await loadYearGoals();showToast("Цель удалена.");
-  }catch(error){showToast(error.message,true);}
+  state.yearGoals=state.yearGoals.filter(item=>String(item.id)!==String(id));
+  saveYearGoals();
+  renderYearGoals();
+  showToast("Цель удалена.");
 }
 
 function initEvents(){
@@ -799,6 +805,7 @@ async function init(){
   initEvents();
   loadTimerSettings();
   await initUser();
+  loadYearGoals();
   await loadData();
 }
 document.addEventListener("DOMContentLoaded",init);
