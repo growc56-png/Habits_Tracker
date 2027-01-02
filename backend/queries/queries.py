@@ -6,7 +6,7 @@ from passlib.context import CryptContext
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.models import UserModel, HabitModel, HabitDone, TimeDoneModel,TimeTasks
+from backend.models.models import UserModel, HabitModel, HabitDone, TimeDoneModel,TimeTasks,YearGoal
 from backend.core.Auth import security, config
 from fastapi import Response
 
@@ -197,5 +197,22 @@ async def change_name_task(task_id:int,user_id:int,name:str,db:AsyncSession):
     return {"Задача успешно изменена"}
 
 
+
+#patch yaer-goalsписание
+"""
+1)проверить существует ли пользователь
+2)получить id пользователя
+3)получить имя цели на год и описание
+4)
+
+
+
+
+"""
+
+
+
+
+    
 
 

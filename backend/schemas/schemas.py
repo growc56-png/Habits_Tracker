@@ -23,6 +23,6 @@ from datetime import date
 from pydantic import Field
 
 class YearGoalSchema(BaseModel):
-    name:str
+    title:str
     description:str | None
     year:str
